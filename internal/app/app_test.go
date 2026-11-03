@@ -203,6 +203,21 @@ func TestBuildRouterWithDBErr_NilDB_OperationalEndpoints(t *testing.T) {
 	}
 }
 
+func TestPlacesAutocompleteRouteRequiresBackendAPIKey(t *testing.T) {
+	t.Setenv("GOOGLE_PLACES_API_KEY", "")
+	handler := BuildRouterWithDBErr(nil, nil, testLogger(t))
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/places/autocomplete?input=bar", nil)
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503; body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "places_not_configured") {
+		t.Fatalf("response missing configuration error code: %s", rec.Body.String())
+	}
+}
+
 func testLogger(t *testing.T) *slog.Logger {
 	t.Helper()
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))

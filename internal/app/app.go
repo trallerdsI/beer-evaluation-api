@@ -22,6 +22,7 @@ import (
 	beerRepository "beer-review-app/internal/beer/repository"
 	beerUsecasePkg "beer-review-app/internal/beer/usecase"
 	monitoring "beer-review-app/internal/monitoring"
+	"beer-review-app/internal/places"
 	userHttp "beer-review-app/internal/user/delivery/http"
 	userRepository "beer-review-app/internal/user/repository"
 	userUsecase "beer-review-app/internal/user/usecase"
@@ -155,8 +156,10 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 	userController := userHttp.NewUserController(userUsecase, logger)
 	monitoringController := monitoring.NewMonitoringController(beerRepo, userRepo, logger, db, dbErr, redisClient)
 	moderationController := beerHttp.NewModerationController(moderationUsecase, logger)
+	placesHandler := places.NewHandler(os.Getenv("GOOGLE_PLACES_API_KEY"), nil, logger)
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/places/autocomplete", placesHandler.Autocomplete)
 	mux.HandleFunc("GET /api/v1/beers/enums", beerController.GetEnums)
 	mux.HandleFunc("GET /api/v1/beers", beerController.GetAllBeers)
 	mux.HandleFunc("POST /api/v1/beers", middleware.Auth(beerController.CreateBeer))

@@ -13,6 +13,79 @@ security:
   - bearerAuth: []
 
 paths:
+  /api/v1/places/autocomplete:
+    get:
+      summary: Search Google Places autocomplete suggestions
+      description: Returns up to five place suggestions. Google Places API must be enabled and configured on the backend.
+      security: []
+      parameters:
+        - in: query
+          name: input
+          required: true
+          description: Search text, from 3 to 200 characters.
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 200
+        - in: query
+          name: sessionToken
+          required: false
+          description: Google Places session token (recommended to be a UUID).
+          schema:
+            type: string
+            maxLength: 128
+        - in: query
+          name: languageCode
+          required: false
+          description: BCP-47 language code.
+          schema:
+            type: string
+            default: pt-BR
+        - in: query
+          name: regionCode
+          required: false
+          description: Two-letter region code.
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 2
+            default: BR
+      responses:
+        '200':
+          description: Place suggestions (may be empty).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacesAutocompleteResponse'
+        '400':
+          description: Invalid input or locale.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Rate limit exceeded.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: Google Places API unavailable or returned an invalid response.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Google Places API is not configured.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
   /api/v1/health:
     get:
       summary: Health check
@@ -795,6 +868,35 @@ components:
       bearerFormat: JWT
 
   schemas:
+    PlacesAutocompleteResponse:
+      type: object
+      required:
+        - suggestions
+      properties:
+        suggestions:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/PlaceSuggestion'
+
+    PlaceSuggestion:
+      type: object
+      required:
+        - placeId
+        - name
+        - address
+        - mapUrl
+      properties:
+        placeId:
+          type: string
+        name:
+          type: string
+        address:
+          type: string
+        mapUrl:
+          type: string
+          format: uri
+
     Problem:
       type: object
       required:
@@ -1410,4 +1512,3 @@ components:
         refreshToken:
           type: string
           description: "Opaque refresh token de longa duração (UUIDv7)"
-

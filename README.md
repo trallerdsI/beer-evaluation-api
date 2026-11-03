@@ -106,6 +106,12 @@ A API segue estes RFCs (12 de 12 implementados):
 
 ## API Endpoints
 
+### Place Search
+
+- `GET /api/v1/places/autocomplete?input={text}&sessionToken={uuid}` - Search up to five Google Places suggestions. `languageCode` and `regionCode` are optional; they default to `pt-BR` and `BR`.
+
+Configure `GOOGLE_PLACES_API_KEY` on the backend after enabling Google Places API (New) and billing in Google Cloud. The key is sent only from the backend to Google and must never be embedded in the Flutter app. Requests are limited to 60 per client IP per minute.
+
 ### Beer Operations
 
 - `GET /api/v1/beers` - List all beers
