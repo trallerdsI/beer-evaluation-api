@@ -6,6 +6,7 @@ import (
 	stdErrors "errors" // Renomeado para evitar conflito com o pacote de erros customizado
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -463,35 +464,84 @@ func (c *BeerController) SearchBeers(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 
 	if len(query.Get("q")) > maxSearchQueryLength {
-		response.SendProblem(w, appErrors.NewProblem(http.StatusBadRequest, "invalid_request",
-			fmt.Sprintf("Search query exceeds maximum length of %d characters", maxSearchQueryLength)))
+		sendSearchParameterError(w, r, "q", fmt.Sprintf("Search query cannot exceed %d characters.", maxSearchQueryLength))
+		return
+	}
+
+	style := query.Get("style")
+	if len(style) > 100 {
+		sendSearchParameterError(w, r, "style", "Style cannot exceed 100 characters.")
+		return
+	}
+	taste := query.Get("taste")
+	if taste != "" && !model.IsFlavor(model.Flavor(taste)) {
+		sendSearchParameterError(w, r, "taste", "Taste is not a supported value.")
+		return
+	}
+	breweryID := query.Get("breweryId")
+	if breweryID != "" && validate.Var(breweryID, "uuid") != nil {
+		sendSearchParameterError(w, r, "breweryId", "Brewery ID must be a UUID.")
+		return
+	}
+	sortBy := query.Get("sort")
+	switch sortBy {
+	case "", "relevance", "name", "createdAt":
+	default:
+		sendSearchParameterError(w, r, "sort", "Sort must be one of relevance, name, or createdAt.")
+		return
+	}
+
+	page, ok := parsePositiveSearchInt(query.Get("page"), 1)
+	if !ok {
+		sendSearchParameterError(w, r, "page", "Page must be a positive integer.")
+		return
+	}
+	pageSize, ok := parsePositiveSearchInt(query.Get("limit"), 10)
+	if !ok {
+		sendSearchParameterError(w, r, "limit", "Limit must be a positive integer.")
+		return
+	}
+	pageSize = clampPageSize(pageSize)
+	if page-1 > int(^uint(0)>>1)/pageSize {
+		sendSearchParameterError(w, r, "page", "Page is too large.")
 		return
 	}
 
 	filters := model.BeerFilters{
-		Query:    query.Get("q"),
-		Style:    query.Get("style"),
-		Taste:    query.Get("taste"),
-		Page:     getIntParam(query, "page", 1),
-		PageSize: clampPageSize(getIntParam(query, "limit", 10)),
+		Query:     query.Get("q"),
+		Style:     style,
+		Taste:     taste,
+		BreweryID: breweryID,
+		SortBy:    sortBy,
+		Page:      page,
+		PageSize:  pageSize,
 	}
 
 	if fuzzy := query.Get("fuzzy"); fuzzy != "" {
-		if val, err := strconv.ParseBool(fuzzy); err == nil {
-			filters.Fuzzy = &val
+		val, err := strconv.ParseBool(fuzzy)
+		if err != nil {
+			sendSearchParameterError(w, r, "fuzzy", "Fuzzy must be true or false.")
+			return
 		}
+		filters.Fuzzy = &val
 	}
 
-	if minAlc := query.Get("minAlcohol"); minAlc != "" {
-		if f, err := strconv.ParseFloat(minAlc, 64); err == nil {
-			filters.MinAlcohol = &f
-		}
+	if minAlcohol, ok := parseAlcoholSearchParam(query.Get("minAlcohol")); ok {
+		filters.MinAlcohol = minAlcohol
+	} else {
+		sendSearchParameterError(w, r, "minAlcohol", "Minimum alcohol must be a number between 0 and 100.")
+		return
 	}
 
-	if maxAlc := query.Get("maxAlcohol"); maxAlc != "" {
-		if f, err := strconv.ParseFloat(maxAlc, 64); err == nil {
-			filters.MaxAlcohol = &f
-		}
+	if maxAlcohol, ok := parseAlcoholSearchParam(query.Get("maxAlcohol")); ok {
+		filters.MaxAlcohol = maxAlcohol
+	} else {
+		sendSearchParameterError(w, r, "maxAlcohol", "Maximum alcohol must be a number between 0 and 100.")
+		return
+	}
+	if filters.MinAlcohol != nil && filters.MaxAlcohol != nil && *filters.MinAlcohol > *filters.MaxAlcohol {
+		sendSearchParameterError(w, r, "minAlcohol", "Minimum alcohol cannot exceed maximum alcohol.")
+		return
 	}
 
 	beers, total, fuzzyMatch, err := c.usecase.SearchBeers(r.Context(), filters)
@@ -514,6 +564,37 @@ func (c *BeerController) SearchBeers(w http.ResponseWriter, r *http.Request) {
 			"fuzzy_match": fuzzyMatch,
 		},
 	})
+}
+
+func parsePositiveSearchInt(raw string, fallback int) (int, bool) {
+	if raw == "" {
+		return fallback, true
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < 1 {
+		return 0, false
+	}
+	return value, true
+}
+
+func parseAlcoholSearchParam(raw string) (*float64, bool) {
+	if raw == "" {
+		return nil, true
+	}
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 100 {
+		return nil, false
+	}
+	return &value, true
+}
+
+func sendSearchParameterError(w http.ResponseWriter, r *http.Request, field, detail string) {
+	appErr := appErrors.NewAppErrorWithDetails(http.StatusBadRequest, "Search parameters are invalid.", "validation_failed", []appErrors.ProblemDetail{{
+		Field:  field,
+		Code:   "invalid_value",
+		Detail: detail,
+	}})
+	sendAppError(w, r, appErr)
 }
 
 // GetEnums devolve os valores aceites para os enums do domínio (style, taste,

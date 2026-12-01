@@ -723,6 +723,7 @@ paths:
   /api/v1/beers/search:
     get:
       summary: Search beers by filters
+      description: "Filters can be combined. Sorting is deterministic: relevance is descending, name is ascending, and createdAt is newest first; ties are broken by beer ID."
       security: []
       parameters:
         - in: query
@@ -735,22 +736,44 @@ paths:
           name: style
           schema:
             type: string
+            maxLength: 100
         - in: query
           name: taste
           schema:
             type: string
+            enum: [Doce, Amargo, Frutado, Especiarias, Salgado, Azedo]
         - in: query
           name: minAlcohol
           schema:
             type: number
             format: float
             minimum: 0
+            maximum: 100
         - in: query
           name: maxAlcohol
           schema:
             type: number
             format: float
             minimum: 0
+            maximum: 100
+        - in: query
+          name: breweryId
+          description: Filter by brewery UUID. Can be combined with all other filters.
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: sort
+          description: Allowlisted sort key; ties are always broken by beer ID.
+          schema:
+            type: string
+            enum: [relevance, name, createdAt]
+            default: relevance
+        - in: query
+          name: fuzzy
+          description: Controls trigram fallback when full-text search has no matches; defaults to enabled.
+          schema:
+            type: boolean
         - in: query
           name: page
           schema:
@@ -762,7 +785,7 @@ paths:
           schema:
             type: integer
             minimum: 1
-            maximum: 100
+            maximum: 50
             default: 10
       responses:
         '200':
@@ -772,9 +795,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/BeerListResponse'
         '400':
-          description: Search query exceeds 200 characters
+          description: Invalid search filter, sort key, or pagination parameter
           content:
-            application/json:
+            application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
 

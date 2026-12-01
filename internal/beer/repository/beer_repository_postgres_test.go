@@ -673,6 +673,9 @@ func TestPostgresBeerRepository_SearchBeers_FuzzyUsesTrigramColumn(t *testing.T)
 
 	mock.ExpectQuery("SELECT COUNT").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+	mock.ExpectQuery("SELECT COUNT.*name_desc_trgm").
+		WithArgs("ipaa", "Ale").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	mock.ExpectQuery("name_desc_trgm").
 		WithArgs("ipaa", "Ale", 10, 0).
 		WillReturnError(http.ErrHandlerTimeout)
@@ -681,6 +684,56 @@ func TestPostgresBeerRepository_SearchBeers_FuzzyUsesTrigramColumn(t *testing.T)
 		Query: "ipaa", Style: "Ale", Page: 1, PageSize: 10,
 	})
 	require.Error(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestPostgresBeerRepository_SearchBeersFiltersByBreweryAndSortsByName(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	repo := &PostgresBeerRepository{db: db}
+	breweryID := "650e8400-e29b-41d4-a716-446655440000"
+	mock.ExpectQuery(`SELECT COUNT.*brewery_id = \$2`).
+		WithArgs("IPA", breweryID).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+	mock.ExpectQuery(`ORDER BY LOWER\(name\) ASC, id ASC`).
+		WithArgs("IPA", breweryID, 10, 0).
+		WillReturnError(http.ErrHandlerTimeout)
+
+	_, _, _, err = repo.SearchBeers(context.Background(), model.BeerFilters{
+		Query: "IPA", BreweryID: breweryID, SortBy: "name", Page: 1, PageSize: 10,
+	})
+	require.Error(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestPostgresBeerRepository_SearchBeersFuzzyCountIncludesCombinedFilters(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	repo := &PostgresBeerRepository{db: db}
+	minAlcohol, maxAlcohol := 4.0, 6.0
+	breweryID := "650e8400-e29b-41d4-a716-446655440000"
+	mock.ExpectQuery("SELECT COUNT").
+		WithArgs("IPAA", "IPA", minAlcohol, maxAlcohol, "Amargo", breweryID).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+	mock.ExpectQuery(`SELECT COUNT\(\*\).*brewery_id = \$6`).
+		WithArgs("IPAA", "IPA", minAlcohol, maxAlcohol, "Amargo", breweryID).
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
+	mock.ExpectQuery(`ORDER BY created_at DESC, id ASC`).
+		WithArgs("IPAA", "IPA", minAlcohol, maxAlcohol, "Amargo", breweryID, 10, 0).
+		WillReturnRows(sqlmock.NewRows([]string{}))
+
+	beers, total, fuzzy, err := repo.SearchBeers(context.Background(), model.BeerFilters{
+		Query: "IPAA", Style: "IPA", MinAlcohol: &minAlcohol, MaxAlcohol: &maxAlcohol,
+		Taste: "Amargo", BreweryID: breweryID, SortBy: "createdAt", Page: 1, PageSize: 10,
+	})
+	require.NoError(t, err)
+	require.Empty(t, beers)
+	require.Equal(t, 2, total)
+	require.True(t, fuzzy)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
