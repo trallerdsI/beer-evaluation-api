@@ -356,6 +356,40 @@ func TestUserAccessRejectsOtherUser(t *testing.T) {
 	repo.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
 }
 
+func TestUserAccessRejectsOtherUserForMutationsAndPush(t *testing.T) {
+	ctx := middleware.WithUserID(context.Background(), "u1", "")
+	for _, test := range []struct {
+		name string
+		call func(UserUsecase) error
+	}{
+		{name: "update profile", call: func(uc UserUsecase) error { return uc.UpdateProfile(ctx, "u2", model.User{}) }},
+		{name: "delete account", call: func(uc UserUsecase) error { return uc.DeleteAccount(ctx, "u2") }},
+		{name: "subscribe push", call: func(uc UserUsecase) error {
+			return uc.SubscribePush(ctx, "u2", model.PushSubscription{Endpoint: "https://push.example.com"})
+		}},
+		{name: "unsubscribe push", call: func(uc UserUsecase) error {
+			return uc.UnsubscribePush(ctx, "u2", "https://push.example.com")
+		}},
+		{name: "list push", call: func(uc UserUsecase) error {
+			_, err := uc.ListPushSubscriptions(ctx, "u2")
+			return err
+		}},
+		{name: "register FCM token", call: func(uc UserUsecase) error {
+			return uc.RegisterFCMToken(ctx, "u2", "token")
+		}},
+		{name: "unregister FCM token", call: func(uc UserUsecase) error {
+			return uc.UnregisterFCMToken(ctx, "u2", "token")
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := new(mockUserRepo)
+			uc := newUserUsecase(repo)
+			assertAppErrorCode(t, test.call(uc), 403)
+			repo.AssertExpectations(t)
+		})
+	}
+}
+
 func TestRegisterFCMTokenRequiresOwnershipAndTrimsToken(t *testing.T) {
 	repo := new(mockUserRepo)
 	uc := newUserUsecase(repo)

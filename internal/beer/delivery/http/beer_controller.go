@@ -35,6 +35,42 @@ var (
 	sanitizer = bluemonday.UGCPolicy()
 )
 
+type beerInput struct {
+	Name             string            `json:"name"`
+	BreweryID        *string           `json:"breweryId"`
+	Style            string            `json:"style"`
+	Description      string            `json:"description"`
+	ImageUrl         string            `json:"imageUrl"`
+	Alcohol          *float64          `json:"alcohol"`
+	Taste            model.Flavor      `json:"taste"`
+	Aroma            model.Aroma       `json:"aroma"`
+	Color            model.Color       `json:"color"`
+	Body             model.Body        `json:"body"`
+	Carbonation      model.Carbonation `json:"carbonation"`
+	Finish           model.Finish      `json:"finish"`
+	PurchaseLocation *string           `json:"purchaseLocation"`
+	PurchaseMapURL   *string           `json:"purchaseMapUrl"`
+}
+
+func (input beerInput) model() model.Beer {
+	return model.Beer{
+		Name:             input.Name,
+		BreweryID:        input.BreweryID,
+		Style:            input.Style,
+		Description:      input.Description,
+		ImageUrl:         input.ImageUrl,
+		Alcohol:          input.Alcohol,
+		Taste:            input.Taste,
+		Aroma:            input.Aroma,
+		Color:            input.Color,
+		Body:             input.Body,
+		Carbonation:      input.Carbonation,
+		Finish:           input.Finish,
+		PurchaseLocation: input.PurchaseLocation,
+		PurchaseMapURL:   input.PurchaseMapURL,
+	}
+}
+
 // newValidator cria o validador e regista a regra customizada https_url, que
 // garante que o imageUrl (quando presente) use exclusivamente o esquema https
 // — bloqueando http, javascript:, data: e outros, mitigando XSS/SSRF.
@@ -241,13 +277,15 @@ func (c *BeerController) CreateBeer(w http.ResponseWriter, r *http.Request) {
 	// SEGURANÇA: Limita o tamanho do JSON para 1MB evitando Denial of Service (DoS) por memória excedida
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 
-	var beer model.Beer
-	if err := json.NewDecoder(r.Body).Decode(&beer); err != nil {
+	var input beerInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 		handleError(w, r.Context(), c.logger, err, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
+	beer := input.model()
 	beer.Comments = make([]model.Comment, 0)
+	beer.Media = make([]model.MediaItem, 0)
 	// Invariante de Poluição: campos protegidos NUNCA vêm do cliente. O
 	// servidor é a única fonte de id/autor/timestamps (o usecase regera a
 	// partir do token de sessão). Limpar previne forja de createdBy/id.
@@ -294,12 +332,13 @@ func (c *BeerController) UpdateBeer(w http.ResponseWriter, r *http.Request) {
 	// SEGURANÇA: Limitação de carga útil
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 
-	var beer model.Beer
-	if err := json.NewDecoder(r.Body).Decode(&beer); err != nil {
+	var input beerInput
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 		handleError(w, r.Context(), c.logger, err, "Invalid request body", http.StatusBadRequest)
 		return
 	}
 
+	beer := input.model()
 	beer.ID = id // vem do path, nunca do body
 	// Invariante de Poluição: o autor/timestamps de criação são imutáveis e
 	// nunca vêm do cliente num PUT — mantêm-se os originais da BD.
@@ -405,6 +444,7 @@ func (c *BeerController) AddComment(w http.ResponseWriter, r *http.Request) {
 
 	comment.ID = uuid.MustNewV7()
 	comment.Likes = 0
+	comment.LikedBy = nil
 	// AuthZ: regista o autor do comentário (qualquer user logado pode comentar).
 	if uid, ok := middleware.UserIDFromContext(r.Context()); ok {
 		comment.CreatedBy = uid

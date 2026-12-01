@@ -148,6 +148,21 @@ Configure `GOOGLE_PLACES_API_KEY` on the backend after enabling Google Places AP
 - `POST /api/v1/users/{id}/push/fcm/register` - Register an authenticated user's FCM token
 - `POST /api/v1/users/{id}/push/fcm/unregister` - Unregister an FCM token
 
+### Authorization and Rate Limits
+
+| Operation | Access |
+| --- | --- |
+| Public catalog, brewery, feed, search, stats, health, and documentation reads | Public |
+| Registration, password login, OAuth login, and token refresh | Public; registration/login/OAuth are limited to 5 requests per IP per minute |
+| Create beer, add comment, like comment, submit report/deletion request | Authenticated; actor IDs come from the JWT |
+| Update beer | Beer creator or admin |
+| Delete beer/comment, list beer events/reports, manage moderation, mutate breweries, admin stats | Admin |
+| Read/update/delete user profile and manage push subscriptions/tokens | Target user or admin |
+
+All API write methods also share a 10-request-per-IP-per-minute limit. Beer reports
+have an additional 5-request-per-authenticated-user-per-minute limit. The report
+limit is enforced by one router-scoped limiter, not recreated per request.
+
 ### Monitoring
 
 - `GET /healthz` - Liveness probe (always 200 if process alive)

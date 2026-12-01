@@ -56,9 +56,19 @@ func IfNoneMatchMatches(r *http.Request, etag string) bool {
 // sempre definido (RFC 9111) para que proxies/CDNs não sirvam a variante
 // gzip de um cliente a outro que não a suporta.
 func SetCacheHeaders(w http.ResponseWriter, etag string, maxAge int, mustRevalidate bool) {
+	setCacheHeaders(w, etag, maxAge, mustRevalidate, "public")
+}
+
+// SetPrivateCacheHeaders applies validators without allowing shared caches to
+// store user-specific responses.
+func SetPrivateCacheHeaders(w http.ResponseWriter, etag string, maxAge int, mustRevalidate bool) {
+	setCacheHeaders(w, etag, maxAge, mustRevalidate, "private")
+}
+
+func setCacheHeaders(w http.ResponseWriter, etag string, maxAge int, mustRevalidate bool, visibility string) {
 	w.Header().Set("ETag", etag)
 	w.Header().Add("Vary", "Accept-Encoding")
-	cc := "public, max-age=" + strconv.Itoa(maxAge)
+	cc := visibility + ", max-age=" + strconv.Itoa(maxAge)
 	if mustRevalidate {
 		cc += ", must-revalidate"
 	}
@@ -68,9 +78,18 @@ func SetCacheHeaders(w http.ResponseWriter, etag string, maxAge int, mustRevalid
 // SendNotModified responde 304 sem body (RFC 9111). Mantém o ETag para o
 // cliente revalidar na próxima vez.
 func SendNotModified(w http.ResponseWriter, etag string) {
+	sendNotModified(w, etag, "public")
+}
+
+// SendPrivateNotModified returns a 304 response for a user-specific resource.
+func SendPrivateNotModified(w http.ResponseWriter, etag string) {
+	sendNotModified(w, etag, "private")
+}
+
+func sendNotModified(w http.ResponseWriter, etag, visibility string) {
 	if etag != "" {
 		w.Header().Set("ETag", etag)
 	}
-	w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
+	w.Header().Set("Cache-Control", visibility+", max-age=0, must-revalidate")
 	w.WriteHeader(http.StatusNotModified)
 }

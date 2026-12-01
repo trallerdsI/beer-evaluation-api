@@ -96,7 +96,7 @@ func TestAddCommentAuthZCreatedBy(t *testing.T) {
 			captured = args.Get(2).(model.Comment)
 		}).Return(nil).Once()
 
-	comment := model.Comment{Text: "Boa!", Rating: 5}
+	comment := model.Comment{Text: "Boa!", Rating: 5, CreatedBy: "attacker", Likes: 10, LikedBy: []string{"attacker"}}
 	body, _ := json.Marshal(comment)
 	req := httptest.NewRequest(http.MethodPost, "/beers/1/comments", bytes.NewBuffer(body))
 	req.SetPathValue("id", "1")
@@ -108,9 +108,54 @@ func TestAddCommentAuthZCreatedBy(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rr.Code)
 	}
-	if captured.CreatedBy != "user-7" {
-		t.Fatalf("expected CreatedBy user-7, got %q", captured.CreatedBy)
+	if captured.CreatedBy != "user-7" || captured.Likes != 0 || len(captured.LikedBy) != 0 {
+		t.Fatalf("server-managed comment fields were not reset: %+v", captured)
 	}
+}
+
+func TestCreateBeerIgnoresClientManagedFields(t *testing.T) {
+	mockBeerUsecase := new(MockBeerUsecase)
+	controller := NewBeerController(mockBeerUsecase, mockLogger, nil)
+	var captured model.Beer
+	mockBeerUsecase.On("Create", mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) { captured = *args.Get(1).(*model.Beer) }).
+		Return(nil).Once()
+
+	body := `{"id":"forged-id","name":"Test Beer","createdBy":"attacker","comments":[{"id":"c1","text":"forged","rating":5,"createdBy":"attacker","likes":99}],"media":[{"url":"javascript:alert(1)","type":"text/html"}]}`
+	req := httptest.NewRequest(http.MethodPost, "/beers", strings.NewReader(body))
+	rr := httptest.NewRecorder()
+	controller.CreateBeer(rr, req)
+
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want %d (body=%s)", rr.Code, http.StatusCreated, rr.Body.String())
+	}
+	if captured.ID != "" || captured.CreatedBy != "" || len(captured.Comments) != 0 || len(captured.Media) != 0 {
+		t.Fatalf("client-managed beer fields were not ignored: %+v", captured)
+	}
+	mockBeerUsecase.AssertExpectations(t)
+}
+
+func TestUpdateBeerIgnoresClientManagedFields(t *testing.T) {
+	mockBeerUsecase := new(MockBeerUsecase)
+	controller := NewBeerController(mockBeerUsecase, mockLogger, nil)
+	var captured model.Beer
+	mockBeerUsecase.On("Update", mock.Anything, "beer-path-id", mock.Anything).
+		Run(func(args mock.Arguments) { captured = args.Get(2).(model.Beer) }).
+		Return(nil).Once()
+
+	body := `{"id":"forged-id","name":"Updated Beer","createdBy":"attacker","comments":[{"id":"c1","text":"forged","rating":5,"createdBy":"attacker","likes":99}],"media":[{"url":"javascript:alert(1)","type":"text/html"}]}`
+	req := httptest.NewRequest(http.MethodPut, "/beers/beer-path-id", strings.NewReader(body))
+	req.SetPathValue("id", "beer-path-id")
+	rr := httptest.NewRecorder()
+	controller.UpdateBeer(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body=%s)", rr.Code, http.StatusOK, rr.Body.String())
+	}
+	if captured.ID != "beer-path-id" || captured.CreatedBy != "" || len(captured.Comments) != 0 || len(captured.Media) != 0 {
+		t.Fatalf("client-managed beer fields were not ignored: %+v", captured)
+	}
+	mockBeerUsecase.AssertExpectations(t)
 }
 
 // TestAddCommentXSSSanitized valida que um texto de comentário com script é

@@ -189,6 +189,17 @@ func (u *beerUsecase) Update(ctx context.Context, id string, beer model.Beer) er
 		return errors.NewAppError(403, "you are not allowed to update this beer", nil)
 	}
 
+	// These fields are managed by the server and cannot be replaced by a beer
+	// update payload.
+	beer.ID = existing.ID
+	beer.CreatedBy = existing.CreatedBy
+	beer.CreatedAt = existing.CreatedAt
+	beer.UpdatedAt = existing.UpdatedAt
+	beer.Comments = existing.Comments
+	beer.Media = existing.Media
+	beer.AverageRating = existing.AverageRating
+	beer.TotalReviews = existing.TotalReviews
+
 	event := u.newBeerEvent(id, events.TypeBeerUpdated, map[string]any{"name": beer.Name})
 	if atomic, ok := u.repo.(interface {
 		ExecInTxWithEvent(context.Context, events.Event, func(context.Context, repository.BeerRepository) error) error
