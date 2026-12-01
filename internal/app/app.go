@@ -454,6 +454,7 @@ func migrateDB(db *sql.DB) error {
 		"migrations/add_beer_trgm_index.sql",
 		"migrations/create_beer_events_table.sql",
 		"migrations/create_refresh_tokens.sql",
+		"migrations/016_create_breweries_table.sql",
 	)
 
 	for _, file := range sqlFiles {
