@@ -66,7 +66,7 @@ github.com/trallerdsI/beer-evaluation-api/
 A API segue estes RFCs (12 de 12 implementados):
 
 | RFC | Tópico | Estado |
-|-----|--------|--------|
+| ----- | -------- | -------- |
 | 9110 | HTTP Semântics | ✅ |
 | 9111 | HTTP Caching (ETag/304/Cache-Control/Vary) | ✅ |
 | 7519 | JWT (tokens de auth) | ✅ |
@@ -228,7 +228,7 @@ docker run -p 8082:8082 \
 #### Variáveis de ambiente
 
 | Nome | Descrição |
-|------|-----------|
+| ------ | ----------- |
 | `DB_CONN_STRING` | DSN completo do PostgreSQL (preferred) |
 | `JWT_SECRET` | Secreto para assinar/validar JWT (obrigatório) |
 | `DB_RESET_SCHEMA` | `true`/`false` para controlar reset do schema no arranque |
@@ -242,7 +242,7 @@ docker run -p 8082:8082 \
 A aplicação expõe métricas no endpoint `/metrics` (formato Prometheus).
 
 | Métrica | Tipo | Labels | Descrição |
-|---------|------|--------|-----------|
+| --------- | ------ | -------- | ----------- |
 | `http_request_duration_seconds` | Histogram | `route`, `method`, `status` | Duração das requisições HTTP |
 | `http_requests_total` | Counter | `route`, `method`, `status` | Total de requisições por rota |
 | `db_retry_attempts_total` | Counter | `operation` | Tentativas de retry no banco (`exec`, `query`, `queryrow`, `begintx`, `ping`) |
@@ -263,10 +263,11 @@ docker compose up -d --build
 ```
 
 Acesse:
-- **API:** http://localhost:8080
-- **API / Métricas:** http://localhost:8080/metrics
-- **Prometheus:** http://localhost:9090
-- **Grafana:** http://localhost:3000 (admin/admin)
+
+- **API:** <http://localhost:8080>
+- **API / Métricas:** <http://localhost:8080/metrics>
+- **Prometheus:** <http://localhost:9090>
+- **Grafana:** <http://localhost:3000> (admin/admin)
 
 ##### Validação automatizada
 

@@ -27,6 +27,7 @@ func FieldLabel(field string) string { //nosec
 		"Email":       "email",
 		"Password":    "palavra-passe",
 		"Role":        "perfil",
+		"Query":       "busca",
 	}
 	if l, ok := labels[field]; ok {
 		return l

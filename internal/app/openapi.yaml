@@ -509,6 +509,194 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /api/v1/breweries:
+    get:
+      summary: List and search breweries
+      description: Returns brewery metadata only; beers are not embedded.
+      security: []
+      parameters:
+        - in: query
+          name: q
+          description: Case-insensitive search across brewery name, description, city, and state.
+          schema:
+            type: string
+            maxLength: 100
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        '200':
+          description: Paginated brewery metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreweryListResponse'
+        '400':
+          description: Invalid search query
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Brewery storage unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      summary: Create a brewery
+      description: Requires an administrator account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreweryInput'
+      responses:
+        '201':
+          description: Brewery created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brewery'
+        '400':
+          description: Invalid brewery payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Administrator role required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Brewery name already exists
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Brewery storage unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/breweries/{id}:
+    get:
+      summary: Get brewery details
+      description: Returns brewery metadata only; beers are not embedded.
+      security: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Brewery details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brewery'
+        '400':
+          description: Invalid brewery ID
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Brewery not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Brewery storage unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    put:
+      summary: Update brewery details
+      description: Requires an administrator account. This replaces profile metadata; omitted nullable fields are cleared, while active status is unchanged.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreweryInput'
+      responses:
+        '200':
+          description: Brewery updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Brewery'
+        '400':
+          description: Invalid brewery ID or payload
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Administrator role required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Brewery not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Brewery name already exists
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Brewery storage unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
   /api/v1/beers/enums:
     get:
       summary: Domain enum values allowlist
@@ -2107,6 +2295,93 @@ components:
           type: string
           format: uri
           nullable: true
+
+    Brewery:
+      type: object
+      description: Brewery metadata. Beer collections are intentionally not embedded.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+        website:
+          type: string
+          format: uri
+          maxLength: 2048
+          nullable: true
+        city:
+          type: string
+          maxLength: 100
+          nullable: true
+        state:
+          type: string
+          maxLength: 100
+          nullable: true
+        imageUrl:
+          type: string
+          format: uri
+          maxLength: 2048
+          nullable: true
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    BreweryInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+        website:
+          type: string
+          format: uri
+          maxLength: 2048
+          nullable: true
+        city:
+          type: string
+          maxLength: 100
+          nullable: true
+        state:
+          type: string
+          maxLength: 100
+          nullable: true
+        imageUrl:
+          type: string
+          format: uri
+          maxLength: 2048
+          nullable: true
+
+    BreweryListResponse:
+      type: object
+      required: [breweries, total, page, pageSize]
+      properties:
+        breweries:
+          type: array
+          items:
+            $ref: '#/components/schemas/Brewery'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
 
     Comment:
       type: object
