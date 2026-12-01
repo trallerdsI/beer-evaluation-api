@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	stderrors "errors"
 	"net/http"
 	"time"
 
@@ -140,7 +141,7 @@ func (u *beerUsecase) Create(ctx context.Context, beer *model.Beer) error {
 	}); ok && u.events != nil {
 		if err := atomic.ExecInTxWithEvent(ctx, event, func(ctx context.Context, txRepo repository.BeerRepository) error {
 			if err := txRepo.Create(ctx, beer); err != nil {
-				return errors.NewAppError(500, "Failed to create beer", err)
+				return beerWriteError("Failed to create beer", err)
 			}
 			return nil
 		}); err != nil {
@@ -149,7 +150,7 @@ func (u *beerUsecase) Create(ctx context.Context, beer *model.Beer) error {
 		return u.publishEventCache(ctx, event)
 	}
 	if err := u.repo.Create(ctx, beer); err != nil {
-		return errors.NewAppError(500, "Failed to create beer", err)
+		return beerWriteError("Failed to create beer", err)
 	}
 	return u.publishBeerEvent(ctx, beer.ID, event.Type, event.Data)
 }
@@ -194,7 +195,7 @@ func (u *beerUsecase) Update(ctx context.Context, id string, beer model.Beer) er
 	}); ok && u.events != nil {
 		if err := atomic.ExecInTxWithEvent(ctx, event, func(ctx context.Context, txRepo repository.BeerRepository) error {
 			if err := txRepo.Update(ctx, id, beer); err != nil {
-				return errors.NewAppError(500, "Failed to update beer", err)
+				return beerWriteError("Failed to update beer", err)
 			}
 			return nil
 		}); err != nil {
@@ -203,9 +204,16 @@ func (u *beerUsecase) Update(ctx context.Context, id string, beer model.Beer) er
 		return u.publishEventCache(ctx, event)
 	}
 	if err := u.repo.Update(ctx, id, beer); err != nil {
-		return errors.NewAppError(500, "Failed to update beer", err)
+		return beerWriteError("Failed to update beer", err)
 	}
 	return u.publishBeerEvent(ctx, id, event.Type, event.Data)
+}
+
+func beerWriteError(detail string, err error) error {
+	if stderrors.Is(err, repository.ErrInvalidBreweryID) {
+		return errors.NewAppError(400, "Brewery not found", err)
+	}
+	return errors.NewAppError(500, detail, err)
 }
 
 // Delete removes a beer. AuthZ: only admins can delete catalog entries.

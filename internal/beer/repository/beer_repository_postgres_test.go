@@ -12,6 +12,7 @@ import (
 	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
 
@@ -70,7 +71,7 @@ func TestPostgresBeerRepository_Create(t *testing.T) {
 			beer: &model.Beer{ID: "1", Name: "IPA", CreatedBy: "u1", CreatedAt: time.Now().Format(time.RFC3339)},
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectExec("INSERT INTO beers").
-					WithArgs("1", "IPA", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "u1", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
+					WithArgs("1", "IPA", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "u1", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), nil).
 					WillReturnResult(sqlmock.NewResult(1, 1))
 			},
 			wantErr: false,
@@ -80,7 +81,7 @@ func TestPostgresBeerRepository_Create(t *testing.T) {
 			beer: &model.Beer{ID: "2", Name: "IPA", CreatedBy: "u1", CreatedAt: time.Now().Format(time.RFC3339)},
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectExec("INSERT INTO beers").
-					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
+					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
 					WillReturnError(http.ErrHandlerTimeout)
 			},
 			wantErr: true,
@@ -108,6 +109,22 @@ func TestPostgresBeerRepository_Create(t *testing.T) {
 	}
 }
 
+func TestPostgresBeerRepository_CreateMapsMissingBrewery(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	repo := &PostgresBeerRepository{db: db}
+	breweryID := "550e8400-e29b-41d4-a716-446655440000"
+	mock.ExpectExec("INSERT INTO beers").
+		WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).
+		WillReturnError(&pq.Error{Code: "23503", Constraint: breweryForeignKey})
+
+	err = repo.Create(context.Background(), &model.Beer{ID: "1", Name: "IPA", BreweryID: &breweryID})
+	require.ErrorIs(t, err, ErrInvalidBreweryID)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestPostgresBeerRepository_GetByID(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
@@ -130,8 +147,8 @@ func TestPostgresBeerRepository_GetByID(t *testing.T) {
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectQuery("SELECT").
 					WithArgs("1").
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url"}).
-						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil))
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url", "brewery_id"}).
+						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil, nil))
 			},
 		},
 		{
@@ -207,8 +224,8 @@ func TestPostgresBeerRepository_GetPaginated(t *testing.T) {
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectQuery("SELECT").
 					WithArgs(10, 0).
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url"}).
-						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil))
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url", "brewery_id"}).
+						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil, nil))
 				m.ExpectQuery("SELECT COUNT").
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 			},
@@ -233,8 +250,8 @@ func TestPostgresBeerRepository_GetPaginated(t *testing.T) {
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectQuery("SELECT").
 					WithArgs(10, 0).
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url"}).
-						AddRow("1", "IPA", "Ale", nil, nil, 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil))
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url", "brewery_id"}).
+						AddRow("1", "IPA", "Ale", nil, nil, 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil, nil))
 				m.ExpectQuery("SELECT COUNT").
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 			},
@@ -247,8 +264,8 @@ func TestPostgresBeerRepository_GetPaginated(t *testing.T) {
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectQuery("SELECT").
 					WithArgs(10, 0).
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url"}).
-						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil))
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url", "brewery_id"}).
+						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil, nil))
 				m.ExpectQuery("SELECT COUNT").
 					WillReturnError(http.ErrHandlerTimeout)
 			},
@@ -289,8 +306,8 @@ func TestPostgresBeerRepository_GetAll(t *testing.T) {
 			wantLen: 1,
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectQuery("SELECT").
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url"}).
-						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil))
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url", "brewery_id"}).
+						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil, nil))
 			},
 		},
 		{
@@ -339,7 +356,7 @@ func TestPostgresBeerRepository_Update(t *testing.T) {
 			beer: model.Beer{Name: "IPA", Style: "Ale", Description: "desc", ImageUrl: "img.jpg", Alcohol: float64Ptr(5.5), Taste: "Doce", Aroma: "Floral", Color: "Clara", Body: "Leve", Carbonation: "Baixa", Finish: "Seco", CreatedBy: "u1", CreatedAt: time.Now().Format(time.RFC3339)},
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectExec("UPDATE beers").
-					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
+					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
 					WillReturnResult(sqlmock.NewResult(1, 1))
 			},
 		},
@@ -350,7 +367,7 @@ func TestPostgresBeerRepository_Update(t *testing.T) {
 			wantErr: true,
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectExec("UPDATE beers").
-					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
+					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
 					WillReturnError(http.ErrHandlerTimeout)
 			},
 		},
@@ -362,7 +379,7 @@ func TestPostgresBeerRepository_Update(t *testing.T) {
 			errCode: http.StatusNotFound,
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectExec("UPDATE beers").
-					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "999").
+					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "999").
 					WillReturnResult(sqlmock.NewResult(1, 0))
 			},
 		},
@@ -478,10 +495,10 @@ func TestPostgresBeerRepository_AddComment(t *testing.T) {
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectQuery("SELECT").
 					WithArgs("1").
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url"}).
-						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil))
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url", "brewery_id"}).
+						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil, nil))
 				m.ExpectExec("UPDATE beers").
-					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
+					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
 					WillReturnResult(sqlmock.NewResult(1, 1))
 			},
 		},
@@ -505,10 +522,10 @@ func TestPostgresBeerRepository_AddComment(t *testing.T) {
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectQuery("SELECT").
 					WithArgs("1").
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url"}).
-						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil))
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url", "brewery_id"}).
+						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil, nil))
 				m.ExpectExec("UPDATE beers").
-					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
+					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
 					WillReturnError(http.ErrHandlerTimeout)
 			},
 		},
@@ -557,10 +574,10 @@ func TestPostgresBeerRepository_DeleteComment(t *testing.T) {
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectQuery("SELECT").
 					WithArgs("1").
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url"}).
-						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[{\"id\":\"c1\",\"text\":\"Great\",\"rating\":5}]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil))
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url", "brewery_id"}).
+						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[{\"id\":\"c1\",\"text\":\"Great\",\"rating\":5}]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil, nil))
 				m.ExpectExec("UPDATE beers").
-					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
+					WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), "1").
 					WillReturnResult(sqlmock.NewResult(1, 1))
 			},
 		},
@@ -584,8 +601,8 @@ func TestPostgresBeerRepository_DeleteComment(t *testing.T) {
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectQuery("SELECT").
 					WithArgs("1").
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url"}).
-						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[{\"id\":\"c1\",\"text\":\"Great\",\"rating\":5}]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil))
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "style", "description", "image_url", "alcohol", "taste", "aroma", "color", "body", "carbonation", "finish", "comments", "created_by", "created_at", "updated_at", "media", "purchase_location", "purchase_map_url", "brewery_id"}).
+						AddRow("1", "IPA", "Ale", "desc", "img.jpg", 5.5, "Doce", "Floral", "Clara", "Leve", "Baixa", "Seco", []byte("[{\"id\":\"c1\",\"text\":\"Great\",\"rating\":5}]"), "u1", time.Now().Format(time.RFC3339), time.Now().Format(time.RFC3339), []byte("[]"), nil, nil, nil))
 			},
 		},
 	}

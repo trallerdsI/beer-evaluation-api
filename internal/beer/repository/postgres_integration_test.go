@@ -14,7 +14,7 @@ import (
 	userModel "github.com/trallerdsI/beer-evaluation-api/internal/user/model"
 	"github.com/trallerdsI/beer-evaluation-api/pkg/uuid"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -81,6 +81,14 @@ func runMigrations(ctx context.Context, t *testing.T, db *sql.DB) {
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	);
 
+	CREATE TABLE IF NOT EXISTS breweries (
+		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+		name TEXT NOT NULL,
+		is_active BOOLEAN NOT NULL DEFAULT TRUE,
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	);
+
 	CREATE TABLE IF NOT EXISTS beers (
 		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 		name VARCHAR(100) UNIQUE NOT NULL,
@@ -97,6 +105,7 @@ func runMigrations(ctx context.Context, t *testing.T, db *sql.DB) {
 		comments JSONB DEFAULT '[]'::jsonb,
 		media JSONB DEFAULT '[]'::jsonb,
 		created_by UUID NOT NULL REFERENCES beerUsers(id) ON DELETE CASCADE,
+		brewery_id UUID REFERENCES breweries(id) ON DELETE RESTRICT,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	);
@@ -167,6 +176,9 @@ func TestIntegration_BeerRepository_CRUD_WithTestcontainers(t *testing.T) {
 	require.NoError(t, err)
 
 	ownerID := createTestUser(ctx, t, db, "owner", "owner@test.com", "user")
+	breweryID := uuid.MustNewV7()
+	_, err = db.ExecContext(ctx, "INSERT INTO breweries (id, name) VALUES ($1, $2)", breweryID, "Test Brewery")
+	require.NoError(t, err)
 
 	beer := model.Beer{
 		ID:          uuid.MustNewV7(),
@@ -184,6 +196,7 @@ func TestIntegration_BeerRepository_CRUD_WithTestcontainers(t *testing.T) {
 		CreatedBy:   ownerID,
 		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
 		Comments:    []model.Comment{},
+		BreweryID:   &breweryID,
 	}
 
 	err = repo.Create(ctx, &beer)
@@ -194,22 +207,32 @@ func TestIntegration_BeerRepository_CRUD_WithTestcontainers(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "IPA Teste", got.Name)
 	require.Equal(t, ownerID, got.CreatedBy)
+	require.Equal(t, &breweryID, got.BreweryID)
 
 	all, err := repo.GetAll(ctx)
 	require.NoError(t, err)
 	require.Len(t, all, 1)
+	require.Equal(t, &breweryID, all[0].BreweryID)
 
 	page, total, err := repo.GetPaginated(ctx, 1, 10)
 	require.NoError(t, err)
 	require.Equal(t, 1, total)
 	require.Len(t, page, 1)
+	require.Equal(t, &breweryID, page[0].BreweryID)
+
+	results, _, _, err := repo.SearchBeers(ctx, model.BeerFilters{Query: "IPA", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	require.Equal(t, &breweryID, results[0].BreweryID)
 
 	beer.Name = "IPA Atualizada"
+	beer.BreweryID = nil
 	err = repo.Update(ctx, beer.ID, beer)
 	require.NoError(t, err)
 
 	got, _ = repo.GetByID(ctx, beer.ID)
 	require.Equal(t, "IPA Atualizada", got.Name)
+	require.Nil(t, got.BreweryID)
 
 	err = repo.Delete(ctx, beer.ID)
 	require.NoError(t, err)

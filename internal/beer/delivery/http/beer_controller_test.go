@@ -428,6 +428,25 @@ func TestCreateBeerValidationFailure(t *testing.T) {
 	}
 }
 
+func TestCreateBeerRejectsInvalidBreweryID(t *testing.T) {
+	mockBeerUsecase = new(MockBeerUsecase)
+	controller := NewBeerController(mockBeerUsecase, mockLogger, nil)
+	breweryID := "not-a-uuid"
+	body, err := json.Marshal(model.Beer{Name: "Valid Beer", BreweryID: &breweryID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/beers", bytes.NewBuffer(body))
+	rr := httptest.NewRecorder()
+	controller.CreateBeer(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", rr.Code)
+	}
+	mockBeerUsecase.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+}
+
 // TestGetAllBeersRegressionNullSlice é um teste de regressão (filosofia
 // table-driven) para o contrato de resposta de GET /api/v1/beers. Garante que
 // uma lista vazia é serializada como "[]" e nunca como "null" (Bug Gap: o
