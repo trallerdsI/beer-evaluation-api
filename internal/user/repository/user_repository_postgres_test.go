@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	stdErr "errors"
 	"net/http"
 	"testing"
@@ -593,6 +595,28 @@ func TestPostgresUserRepository_CreatePushSubscription(t *testing.T) {
 			require.NoError(t, mock.ExpectationsWereMet())
 		})
 	}
+}
+
+func TestPostgresUserRepository_FCMTokenPersistence(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	repo := &PostgresUserRepository{db: db}
+	token := model.FCMToken{UserID: "u1", Token: "registration-token"}
+	hash := sha256.Sum256([]byte(token.Token))
+	hashString := hex.EncodeToString(hash[:])
+
+	mock.ExpectExec("INSERT INTO fcm_tokens").
+		WithArgs(hashString, token.Token, token.UserID).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, repo.UpsertFCMToken(context.Background(), token))
+
+	mock.ExpectExec("DELETE FROM fcm_tokens").
+		WithArgs(token.UserID, hashString).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	require.NoError(t, repo.DeleteFCMToken(context.Background(), token.UserID, token.Token))
+	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestPostgresUserRepository_ListPushSubscriptions(t *testing.T) {

@@ -190,6 +190,8 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 	mux.HandleFunc("DELETE /api/v1/users/{id}", middleware.Auth(userController.DeleteAccount))
 	mux.HandleFunc("POST /api/v1/users/{id}/push/subscribe", middleware.Auth(userController.SubscribePush))
 	mux.HandleFunc("POST /api/v1/users/{id}/push/unsubscribe", middleware.Auth(userController.UnsubscribePush))
+	mux.HandleFunc("POST /api/v1/users/{id}/push/fcm/register", middleware.Auth(userController.RegisterFCMToken))
+	mux.HandleFunc("POST /api/v1/users/{id}/push/fcm/unregister", middleware.Auth(userController.UnregisterFCMToken))
 	mux.HandleFunc("GET /api/v1/users/{id}/push", middleware.Auth(userController.ListPushSubscriptions))
 	mux.HandleFunc("GET /api/v1/stats", monitoringController.GetStats)
 	mux.HandleFunc("GET /api/v1/admin/stats", middleware.RequireAdmin(monitoringController.GetAdminStats))
@@ -444,6 +446,7 @@ func migrateDB(db *sql.DB) error {
 		"migrations/drop_legacy_comments_table.sql",
 		"migrations/enable_rls.sql",
 		"migrations/create_push_subscriptions.sql",
+		"migrations/create_fcm_tokens.sql",
 		"migrations/add_beer_reports.sql",
 		"migrations/add_beer_deletion_requests.sql",
 		"migrations/add_moderation_rls.sql",

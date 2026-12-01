@@ -5,6 +5,7 @@ import (
 	stdErrors "errors" // Renomeado para evitar conflito com o pacote de erros do projeto
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
 	"github.com/trallerdsI/beer-evaluation-api/internal/user/usecase"
@@ -401,4 +402,69 @@ func (c *UserController) ListPushSubscriptions(w http.ResponseWriter, r *http.Re
 	response.SendResponse(w, http.StatusOK, map[string]interface{}{
 		"subscriptions": subs,
 	})
+}
+
+func (c *UserController) RegisterFCMToken(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		response.SendProblem(w, appErrors.NewProblem(http.StatusBadRequest, "bad_request", "O ID do utilizador é obrigatório."))
+		return
+	}
+
+	token, ok := decodeFCMToken(w, r)
+	if !ok {
+		return
+	}
+	if err := c.usecase.RegisterFCMToken(r.Context(), id, token); err != nil {
+		c.respondError(w, r, err, "Failed to register FCM token", http.StatusInternalServerError)
+		return
+	}
+
+	response.SendResponse(w, http.StatusCreated, map[string]string{
+		"message": "FCM token registered",
+	})
+}
+
+func (c *UserController) UnregisterFCMToken(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" {
+		response.SendProblem(w, appErrors.NewProblem(http.StatusBadRequest, "bad_request", "O ID do utilizador é obrigatório."))
+		return
+	}
+
+	token, ok := decodeFCMToken(w, r)
+	if !ok {
+		return
+	}
+	if err := c.usecase.UnregisterFCMToken(r.Context(), id, token); err != nil {
+		c.respondError(w, r, err, "Failed to unregister FCM token", http.StatusInternalServerError)
+		return
+	}
+
+	response.SendResponse(w, http.StatusOK, map[string]string{
+		"message": "FCM token unregistered",
+	})
+}
+
+func decodeFCMToken(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if r.Body == nil {
+		response.SendProblem(w, appErrors.NewProblem(http.StatusBadRequest, "invalid_request_body", "O corpo da requisição é inválido."))
+		return "", false
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	var body struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		response.SendProblem(w, appErrors.NewProblem(http.StatusBadRequest, "invalid_request_body", "O corpo da requisição é inválido."))
+		return "", false
+	}
+
+	token := strings.TrimSpace(body.Token)
+	if token == "" || len(token) > 4096 {
+		response.SendProblem(w, appErrors.NewProblem(http.StatusBadRequest, "invalid_fcm_token", "O token FCM é inválido."))
+		return "", false
+	}
+	return token, true
 }

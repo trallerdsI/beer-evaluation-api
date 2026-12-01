@@ -12,7 +12,7 @@ A modern, scalable REST API for managing beer reviews and ratings built with Go.
 - 📝 Swagger documentation
 - ⚡ Go 1.27 native `net/http` routing (no external router dependency)
 - 🛡️ Rate limiting (429), CORS, gzip/brotli compression, request ID tracing
-- 🔔 Push subscriptions (Web Push / Push API)
+- 🔔 Push subscriptions (Web Push / Push API and FCM token registration)
 - 🔄 Event store com persistência PostgreSQL e cache Redis (TTL + fonte da verdade)
 - 🛡️ Moderação de conteúdo (reports, deletion requests, admin resolve)
 - 📈 Observabilidade completa (Prometheus + Grafana + Alertas)
@@ -85,6 +85,7 @@ A API segue estes RFCs (12 de 12 implementados):
 - **`comments`** — JSONB embutido em `beers` (modelo documento, não tabela separada)
 - **`beerUsers`** — Utilizadores com `role` (`user`/`admin`), `provider` (local/google/apple), `external_sub`
 - **`push_subscriptions`** — Subscrições Web Push por utilizador
+- **`fcm_tokens`** — Tokens Firebase Cloud Messaging por utilizador
 - **`beer_events`** — Eventos de domínio (criado/atualizado/deletado/comentário) para fallback quando o Redis expira
 - **`beer_reports`** — Reports de conteúdo inadequado
 - **`beer_deletion_requests`** — Solicitações de exclusão de cerveja
@@ -103,6 +104,7 @@ A API segue estes RFCs (12 de 12 implementados):
 - **Health Checks:** `/healthz` é liveness (sempre 200 se o processo está vivo). `/readyz` é readiness (valida DB + Redis com timeout de 1s).
 - **Connection Pool:** `SetMaxOpenConns(10)`, `SetMaxIdleConns(5)`, `SetConnMaxLifetime(5m)` explicitamente configurados para evitar exaustão do PostgreSQL.
 - **JWT Secret:** Panic no boot se `JWT_SECRET` não estiver definida. Em testes, use `TESTING=true` para bypass.
+- **Firebase Cloud Messaging:** Nesta fase, a API apenas regista e remove tokens FCM autenticados. O envio de notificações e o Firebase Admin SDK ainda não estão configurados.
 
 ## API Endpoints
 
@@ -143,6 +145,8 @@ Configure `GOOGLE_PLACES_API_KEY` on the backend after enabling Google Places AP
 - `POST /api/v1/users/{id}/push/subscribe` - Subscribe to push
 - `POST /api/v1/users/{id}/push/unsubscribe` - Unsubscribe from push
 - `GET /api/v1/users/{id}/push` - List push subscriptions
+- `POST /api/v1/users/{id}/push/fcm/register` - Register an authenticated user's FCM token
+- `POST /api/v1/users/{id}/push/fcm/unregister` - Unregister an FCM token
 
 ### Monitoring
 

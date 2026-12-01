@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
@@ -30,6 +31,8 @@ type UserUsecase interface {
 	SubscribePush(ctx context.Context, userID string, sub model.PushSubscription) error
 	UnsubscribePush(ctx context.Context, userID, endpoint string) error
 	ListPushSubscriptions(ctx context.Context, userID string) ([]model.PushSubscription, error)
+	RegisterFCMToken(ctx context.Context, userID, token string) error
+	UnregisterFCMToken(ctx context.Context, userID, token string) error
 }
 
 type userUsecase struct {
@@ -374,6 +377,42 @@ func (u *userUsecase) ListPushSubscriptions(ctx context.Context, userID string) 
 		return nil, errors.NewAppError(500, "failed to list push subscriptions", err)
 	}
 	return subs, nil
+}
+
+func (u *userUsecase) RegisterFCMToken(ctx context.Context, userID, token string) error {
+	if err := u.unavailable(); err != nil {
+		return err
+	}
+	if err := requireUserAccess(ctx, userID); err != nil {
+		return err
+	}
+	token = strings.TrimSpace(token)
+	if token == "" || len(token) > 4096 {
+		return errors.NewAppError(400, "invalid FCM token", nil)
+	}
+	if err := u.repo.UpsertFCMToken(ctx, model.FCMToken{UserID: userID, Token: token}); err != nil {
+		slog.ErrorContext(ctx, "failed to register FCM token", "user_id", userID, "err", err)
+		return errors.NewAppError(500, "failed to register FCM token", err)
+	}
+	return nil
+}
+
+func (u *userUsecase) UnregisterFCMToken(ctx context.Context, userID, token string) error {
+	if err := u.unavailable(); err != nil {
+		return err
+	}
+	if err := requireUserAccess(ctx, userID); err != nil {
+		return err
+	}
+	token = strings.TrimSpace(token)
+	if token == "" || len(token) > 4096 {
+		return errors.NewAppError(400, "invalid FCM token", nil)
+	}
+	if err := u.repo.DeleteFCMToken(ctx, userID, token); err != nil {
+		slog.ErrorContext(ctx, "failed to unregister FCM token", "user_id", userID, "err", err)
+		return errors.NewAppError(500, "failed to unregister FCM token", err)
+	}
+	return nil
 }
 
 func requireUserAccess(ctx context.Context, userID string) error {

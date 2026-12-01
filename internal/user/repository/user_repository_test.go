@@ -121,6 +121,46 @@ func TestInMemoryPushSubscriptions(t *testing.T) {
 	}
 }
 
+func TestInMemoryFCMTokens(t *testing.T) {
+	ctx := context.Background()
+	repo := NewInMemoryUserRepository()
+	token := model.FCMToken{UserID: "u1", Token: "token-value"}
+
+	if err := repo.UpsertFCMToken(ctx, token); err != nil {
+		t.Fatalf("UpsertFCMToken: %v", err)
+	}
+	token.UserID = "u2"
+	if err := repo.UpsertFCMToken(ctx, token); err != nil {
+		t.Fatalf("UpsertFCMToken replacement: %v", err)
+	}
+
+	repo.mutex.RLock()
+	if len(repo.fcmTokens) != 1 || repo.fcmTokens[0].UserID != "u2" {
+		repo.mutex.RUnlock()
+		t.Fatalf("upsert did not move token to the latest owner: %+v", repo.fcmTokens)
+	}
+	repo.mutex.RUnlock()
+
+	if err := repo.DeleteFCMToken(ctx, "u1", token.Token); err != nil {
+		t.Fatalf("DeleteFCMToken wrong owner: %v", err)
+	}
+	repo.mutex.RLock()
+	if len(repo.fcmTokens) != 1 {
+		repo.mutex.RUnlock()
+		t.Fatalf("wrong owner removed token: %+v", repo.fcmTokens)
+	}
+	repo.mutex.RUnlock()
+
+	if err := repo.DeleteFCMToken(ctx, "u2", token.Token); err != nil {
+		t.Fatalf("DeleteFCMToken: %v", err)
+	}
+	repo.mutex.RLock()
+	defer repo.mutex.RUnlock()
+	if len(repo.fcmTokens) != 0 {
+		t.Fatalf("DeleteFCMToken left token: %+v", repo.fcmTokens)
+	}
+}
+
 func TestInMemoryGetMemberSince(t *testing.T) {
 	ctx := context.Background()
 	repo := NewInMemoryUserRepository()

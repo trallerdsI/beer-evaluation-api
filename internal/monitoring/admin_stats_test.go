@@ -116,6 +116,12 @@ func (f *fakeUserRepo) DeletePushSubscription(ctx context.Context, id string) er
 func (f *fakeUserRepo) DeletePushSubscriptionByEndpoint(ctx context.Context, userID, endpoint string) error {
 	return nil
 }
+func (f *fakeUserRepo) UpsertFCMToken(ctx context.Context, token usermodel.FCMToken) error {
+	return nil
+}
+func (f *fakeUserRepo) DeleteFCMToken(ctx context.Context, userID, token string) error {
+	return nil
+}
 func (f *fakeUserRepo) GetMemberSince(ctx context.Context, userID string) (time.Time, error) {
 	return f.memberSince, f.err
 }

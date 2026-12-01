@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
@@ -74,6 +75,16 @@ func (m *MockUserUsecase) UnsubscribePush(ctx context.Context, userID, endpoint 
 func (m *MockUserUsecase) ListPushSubscriptions(ctx context.Context, userID string) ([]model.PushSubscription, error) {
 	args := m.Called(ctx, userID)
 	return args.Get(0).([]model.PushSubscription), args.Error(1)
+}
+
+func (m *MockUserUsecase) RegisterFCMToken(ctx context.Context, userID, token string) error {
+	args := m.Called(ctx, userID, token)
+	return args.Error(0)
+}
+
+func (m *MockUserUsecase) UnregisterFCMToken(ctx context.Context, userID, token string) error {
+	args := m.Called(ctx, userID, token)
+	return args.Error(0)
 }
 
 func newUserController(mu *MockUserUsecase) *UserController {
@@ -615,6 +626,61 @@ func TestUserListPushSubscriptionsMissingID(t *testing.T) {
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", rr.Code)
 	}
+}
+
+func TestUserRegisterFCMTokenSuccess(t *testing.T) {
+	mu := new(MockUserUsecase)
+	c := newUserController(mu)
+	token := "fcm-registration-token"
+	mu.On("RegisterFCMToken", mock.Anything, "u1", token).Return(nil)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/users/u1/push/fcm/register", bytes.NewBufferString(`{"token":" `+token+` "}`))
+	req.SetPathValue("id", "u1")
+	rr := httptest.NewRecorder()
+
+	c.RegisterFCMToken(rr, req)
+
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d (body=%s)", rr.Code, rr.Body.String())
+	}
+	if bytes.Contains(rr.Body.Bytes(), []byte(token)) {
+		t.Fatal("response must not contain the FCM token")
+	}
+	mu.AssertExpectations(t)
+}
+
+func TestUserRegisterFCMTokenRejectsInvalidInput(t *testing.T) {
+	for _, body := range []string{`{"token":" "}`, `{"token":"` + strings.Repeat("x", 4097) + `"}`} {
+		mu := new(MockUserUsecase)
+		c := newUserController(mu)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/users/u1/push/fcm/register", bytes.NewBufferString(body))
+		req.SetPathValue("id", "u1")
+		rr := httptest.NewRecorder()
+
+		c.RegisterFCMToken(rr, req)
+
+		if rr.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400, got %d for body of length %d", rr.Code, len(body))
+		}
+		mu.AssertNotCalled(t, "RegisterFCMToken", mock.Anything, mock.Anything, mock.Anything)
+	}
+}
+
+func TestUserUnregisterFCMTokenSuccess(t *testing.T) {
+	mu := new(MockUserUsecase)
+	c := newUserController(mu)
+	mu.On("UnregisterFCMToken", mock.Anything, "u1", "fcm-registration-token").Return(nil)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/users/u1/push/fcm/unregister", bytes.NewBufferString(`{"token":"fcm-registration-token"}`))
+	req.SetPathValue("id", "u1")
+	rr := httptest.NewRecorder()
+
+	c.UnregisterFCMToken(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d (body=%s)", rr.Code, rr.Body.String())
+	}
+	mu.AssertExpectations(t)
 }
 
 // --- Refresh ---

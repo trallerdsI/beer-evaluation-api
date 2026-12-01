@@ -13,6 +13,7 @@ import (
 type InMemoryUserRepository struct {
 	users         []model.User
 	subscriptions []model.PushSubscription
+	fcmTokens     []model.FCMToken
 	refreshTokens []model.RefreshToken
 	mutex         sync.RWMutex
 	nextSubID     int
@@ -22,6 +23,7 @@ func NewInMemoryUserRepository() *InMemoryUserRepository {
 	return &InMemoryUserRepository{
 		users:         []model.User{},
 		subscriptions: []model.PushSubscription{},
+		fcmTokens:     []model.FCMToken{},
 		refreshTokens: []model.RefreshToken{},
 	}
 }
@@ -173,6 +175,31 @@ func (r *InMemoryUserRepository) DeletePushSubscriptionByEndpoint(ctx context.Co
 		}
 	}
 	return errors.NewAppError(404, "push subscription not found", nil)
+}
+
+func (r *InMemoryUserRepository) UpsertFCMToken(ctx context.Context, token model.FCMToken) error {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	for i, existing := range r.fcmTokens {
+		if existing.Token == token.Token {
+			r.fcmTokens[i] = token
+			return nil
+		}
+	}
+	r.fcmTokens = append(r.fcmTokens, token)
+	return nil
+}
+
+func (r *InMemoryUserRepository) DeleteFCMToken(ctx context.Context, userID, token string) error {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	for i, existing := range r.fcmTokens {
+		if existing.UserID == userID && existing.Token == token {
+			r.fcmTokens = append(r.fcmTokens[:i], r.fcmTokens[i+1:]...)
+			break
+		}
+	}
+	return nil
 }
 
 func (r *InMemoryUserRepository) GetMemberSince(ctx context.Context, userID string) (time.Time, error) {

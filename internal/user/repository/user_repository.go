@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"reflect"
@@ -27,6 +29,8 @@ type UserRepository interface {
 	ListPushSubscriptions(ctx context.Context, userID string) ([]model.PushSubscription, error)
 	DeletePushSubscription(ctx context.Context, id string) error
 	DeletePushSubscriptionByEndpoint(ctx context.Context, userID, endpoint string) error
+	UpsertFCMToken(ctx context.Context, token model.FCMToken) error
+	DeleteFCMToken(ctx context.Context, userID, token string) error
 	GetMemberSince(ctx context.Context, userID string) (time.Time, error)
 	ExecInTx(ctx context.Context, fn func(ctx context.Context, txRepo UserRepository) error) error
 	CreateRefreshToken(ctx context.Context, token model.RefreshToken) error
@@ -408,6 +412,40 @@ func (r *PostgresUserRepository) DeletePushSubscriptionByEndpoint(ctx context.Co
 	}
 	if rows == 0 {
 		return fmt.Errorf("push subscription not found")
+	}
+	return nil
+}
+
+func (r *PostgresUserRepository) UpsertFCMToken(ctx context.Context, token model.FCMToken) error {
+	hash := sha256.Sum256([]byte(token.Token))
+	query := `
+		INSERT INTO fcm_tokens (token_hash, token, user_id)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (token_hash) DO UPDATE SET
+			token = EXCLUDED.token,
+			user_id = EXCLUDED.user_id,
+			updated_at = now()`
+
+	_, err := r.db.ExecContext(ctx, query,
+		hex.EncodeToString(hash[:]),
+		token.Token,
+		token.UserID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to register FCM token: %w", err)
+	}
+	return nil
+}
+
+func (r *PostgresUserRepository) DeleteFCMToken(ctx context.Context, userID, token string) error {
+	hash := sha256.Sum256([]byte(token))
+	_, err := r.db.ExecContext(ctx,
+		"DELETE FROM fcm_tokens WHERE user_id = $1 AND token_hash = $2",
+		userID,
+		hex.EncodeToString(hash[:]),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to unregister FCM token: %w", err)
 	}
 	return nil
 }

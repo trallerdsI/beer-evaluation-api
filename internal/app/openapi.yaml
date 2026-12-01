@@ -834,6 +834,97 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /api/v1/users/{id}/push/fcm/register:
+    post:
+      summary: Register an FCM device token
+      description: Stores the authenticated user's Firebase Cloud Messaging token. This endpoint does not send notifications.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - token
+              properties:
+                token:
+                  type: string
+                  minLength: 1
+                  maxLength: 4096
+      responses:
+        '201':
+          description: FCM token registered
+        '400':
+          description: Invalid FCM token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden (not owner or admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/users/{id}/push/fcm/unregister:
+    post:
+      summary: Unregister an FCM device token
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - token
+              properties:
+                token:
+                  type: string
+                  minLength: 1
+                  maxLength: 4096
+      responses:
+        '200':
+          description: FCM token unregistered
+        '400':
+          description: Invalid FCM token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden (not owner or admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
   /api/v1/users/{id}/push:
     get:
       summary: List push subscriptions for user

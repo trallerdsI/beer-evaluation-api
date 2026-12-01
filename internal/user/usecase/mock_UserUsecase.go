@@ -32,6 +32,24 @@ func (_m *MockUserUsecase) DeleteAccount(ctx context.Context, id string) error {
 	return r0
 }
 
+// RegisterFCMToken provides a mock function with given fields: ctx, userID, token
+func (_m *MockUserUsecase) RegisterFCMToken(ctx context.Context, userID string, token string) error {
+	ret := _m.Called(ctx, userID, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RegisterFCMToken")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = rf(ctx, userID, token)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
 // GetProfile provides a mock function with given fields: ctx, id
 func (_m *MockUserUsecase) GetProfile(ctx context.Context, id string) (model.User, error) {
 	ret := _m.Called(ctx, id)
@@ -211,6 +229,24 @@ func (_m *MockUserUsecase) UnsubscribePush(ctx context.Context, userID string, e
 	var r0 error
 	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
 		r0 = rf(ctx, userID, endpoint)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// UnregisterFCMToken provides a mock function with given fields: ctx, userID, token
+func (_m *MockUserUsecase) UnregisterFCMToken(ctx context.Context, userID string, token string) error {
+	ret := _m.Called(ctx, userID, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UnregisterFCMToken")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = rf(ctx, userID, token)
 	} else {
 		r0 = ret.Error(0)
 	}

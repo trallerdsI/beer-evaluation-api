@@ -106,6 +106,24 @@ func (_m *MockUserRepository) DeletePushSubscriptionByEndpoint(ctx context.Conte
 	return r0
 }
 
+// DeleteFCMToken provides a mock function with given fields: ctx, userID, token
+func (_m *MockUserRepository) DeleteFCMToken(ctx context.Context, userID string, token string) error {
+	ret := _m.Called(ctx, userID, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteFCMToken")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = rf(ctx, userID, token)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
 // ExecInTx provides a mock function with given fields: ctx, fn
 func (_m *MockUserRepository) ExecInTx(ctx context.Context, fn func(context.Context, UserRepository) error) error {
 	ret := _m.Called(ctx, fn)
@@ -301,6 +319,24 @@ func (_m *MockUserRepository) ListPushSubscriptions(ctx context.Context, userID 
 	}
 
 	return r0, r1
+}
+
+// UpsertFCMToken provides a mock function with given fields: ctx, token
+func (_m *MockUserRepository) UpsertFCMToken(ctx context.Context, token model.FCMToken) error {
+	ret := _m.Called(ctx, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpsertFCMToken")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, model.FCMToken) error); ok {
+		r0 = rf(ctx, token)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
 }
 
 // Update provides a mock function with given fields: ctx, id, user

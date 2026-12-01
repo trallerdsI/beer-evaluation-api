@@ -80,6 +80,16 @@ func (m *mockUserRepo) DeletePushSubscriptionByEndpoint(ctx context.Context, use
 	return args.Error(0)
 }
 
+func (m *mockUserRepo) UpsertFCMToken(ctx context.Context, token model.FCMToken) error {
+	args := m.Called(ctx, token)
+	return args.Error(0)
+}
+
+func (m *mockUserRepo) DeleteFCMToken(ctx context.Context, userID, token string) error {
+	args := m.Called(ctx, userID, token)
+	return args.Error(0)
+}
+
 func (m *mockUserRepo) GetMemberSince(ctx context.Context, userID string) (time.Time, error) {
 	args := m.Called(ctx, userID)
 	return args.Get(0).(time.Time), args.Error(1)
@@ -344,6 +354,39 @@ func TestUserAccessRejectsOtherUser(t *testing.T) {
 	assert.ErrorAs(t, err, &appErr)
 	assert.Equal(t, 403, appErr.Code)
 	repo.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
+}
+
+func TestRegisterFCMTokenRequiresOwnershipAndTrimsToken(t *testing.T) {
+	repo := new(mockUserRepo)
+	uc := newUserUsecase(repo)
+	ctx := middleware.WithUserID(context.Background(), "u1", "")
+
+	repo.On("UpsertFCMToken", ctx, model.FCMToken{UserID: "u1", Token: "token-value"}).Return(nil)
+	assert.NoError(t, uc.RegisterFCMToken(ctx, "u1", " token-value "))
+
+	err := uc.RegisterFCMToken(ctx, "u2", "another-token")
+	assertAppErrorCode(t, err, 403)
+	repo.AssertNotCalled(t, "UpsertFCMToken", mock.Anything, model.FCMToken{UserID: "u2", Token: "another-token"})
+	repo.AssertExpectations(t)
+}
+
+func TestRegisterFCMTokenRejectsInvalidToken(t *testing.T) {
+	repo := new(mockUserRepo)
+	uc := newUserUsecase(repo)
+	ctx := middleware.WithUserID(context.Background(), "u1", "")
+
+	for _, token := range []string{" \t ", string(make([]byte, 4097))} {
+		assertAppErrorCode(t, uc.RegisterFCMToken(ctx, "u1", token), 400)
+	}
+	repo.AssertNotCalled(t, "UpsertFCMToken", mock.Anything, mock.Anything)
+}
+
+func assertAppErrorCode(t *testing.T, err error, code int) {
+	t.Helper()
+	assert.Error(t, err)
+	var appErr *appErrors.AppError
+	assert.ErrorAs(t, err, &appErr)
+	assert.Equal(t, code, appErr.Code)
 }
 
 // --- SeedAdmin ---

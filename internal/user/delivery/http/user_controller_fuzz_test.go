@@ -47,6 +47,12 @@ func (f *fuzzUserUsecase) UnsubscribePush(ctx context.Context, userID, endpoint 
 func (f *fuzzUserUsecase) ListPushSubscriptions(ctx context.Context, userID string) ([]model.PushSubscription, error) {
 	return nil, nil
 }
+func (f *fuzzUserUsecase) RegisterFCMToken(ctx context.Context, userID, token string) error {
+	return nil
+}
+func (f *fuzzUserUsecase) UnregisterFCMToken(ctx context.Context, userID, token string) error {
+	return nil
+}
 
 func FuzzRegisterHandler(f *testing.F) {
 	f.Add(`{"name":"John","email":"john@example.com","password":"secret123"}`)
