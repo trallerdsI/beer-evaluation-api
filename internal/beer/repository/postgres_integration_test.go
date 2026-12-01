@@ -1,5 +1,3 @@
-//go:build integration
-
 package repository
 
 import (
@@ -583,7 +581,7 @@ func Seed100kBeers(ctx context.Context, t *testing.T, db *sql.DB, userID string)
 			fmt.Sprintf("Beer %d - %s", i, style),
 			style,
 			fmt.Sprintf("Description for beer %d", i),
-			randFloat(4, 1),
+			randFloat(4),
 			tastes[i%len(tastes)],
 			aromas[i%len(aromas)],
 			colors[i%len(colors)],
@@ -638,6 +636,6 @@ func Seed100kBeers(ctx context.Context, t *testing.T, db *sql.DB, userID string)
 	return count
 }
 
-func randFloat(max int, prec int) float64 {
+func randFloat(max int) float64 {
 	return float64(rand.Intn(max*10)) / float64(10)
 }

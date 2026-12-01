@@ -1,5 +1,3 @@
-//go:build integration
-
 package repository
 
 import (
@@ -181,6 +179,46 @@ func TestIntegration_BeerRepository_SearchAndStats(t *testing.T) {
 	userStats, err := repo.GetUserStats(ctx, "user-1")
 	require.NoError(t, err)
 	require.Equal(t, 2, userStats.BeersAdded)
+}
+
+func TestIntegration_BeerRepository_SearchCombinesBreweryAndAlcoholFilters(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+	db := startPostgresContainer(t)
+	defer db.Close()
+	require.NoError(t, applyMigrations(db))
+
+	breweryID := "650e8400-e29b-41d4-a716-446655440000"
+	otherBreweryID := "650e8400-e29b-41d4-a716-446655440001"
+	_, err := db.ExecContext(ctx, `INSERT INTO breweries (id, name) VALUES ($1, $2), ($3, $4)`,
+		breweryID, "Brewery A", otherBreweryID, "Brewery B")
+	require.NoError(t, err)
+
+	repo, err := NewPostgresBeerRepository(db)
+	require.NoError(t, err)
+	firstAlcohol, secondAlcohol, otherAlcohol := 4.5, 5.5, 5.5
+	beers := []model.Beer{
+		{ID: "550e8400-e29b-41d4-a716-446655440021", BreweryID: &breweryID, Name: "IPA Alpha", Style: "IPA", Alcohol: &firstAlcohol, CreatedBy: "user-1", CreatedAt: "2024-01-01T00:00:00Z"},
+		{ID: "550e8400-e29b-41d4-a716-446655440022", BreweryID: &breweryID, Name: "IPA Beta", Style: "IPA", Alcohol: &secondAlcohol, CreatedBy: "user-1", CreatedAt: "2024-01-02T00:00:00Z"},
+		{ID: "550e8400-e29b-41d4-a716-446655440023", BreweryID: &otherBreweryID, Name: "IPA Gamma", Style: "IPA", Alcohol: &otherAlcohol, CreatedBy: "user-1", CreatedAt: "2024-01-03T00:00:00Z"},
+	}
+	for _, beer := range beers {
+		require.NoError(t, repo.Create(ctx, &beer))
+	}
+
+	minAlcohol, maxAlcohol := 4.0, 6.0
+	results, total, _, err := repo.SearchBeers(ctx, model.BeerFilters{
+		Query: "IPA", Style: "IPA", MinAlcohol: &minAlcohol, MaxAlcohol: &maxAlcohol,
+		BreweryID: breweryID, SortBy: "createdAt", Page: 1, PageSize: 10,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, total)
+	require.Len(t, results, 2)
+	require.Equal(t, "IPA Beta", results[0].Name)
+	require.Equal(t, "IPA Alpha", results[1].Name)
 }
 
 func startPostgresContainer(t *testing.T) *sql.DB {

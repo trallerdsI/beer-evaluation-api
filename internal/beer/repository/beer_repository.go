@@ -409,32 +409,7 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 		cb.WriteString(fmt.Sprintf(" AND search_vector @@ websearch_to_tsquery('portuguese', $%d)", argPosition-1))
 	}
 
-	if filters.Style != "" {
-		qb.WriteString(fmt.Sprintf(" AND style = $%d", argPosition))
-		cb.WriteString(fmt.Sprintf(" AND style = $%d", argPosition))
-		args = append(args, filters.Style)
-		argPosition++
-	}
-
-	if filters.MinAlcohol != nil {
-		qb.WriteString(fmt.Sprintf(" AND alcohol >= $%d", argPosition))
-		cb.WriteString(fmt.Sprintf(" AND alcohol >= $%d", argPosition))
-		args = append(args, *filters.MinAlcohol)
-		argPosition++
-	}
-
-	if filters.MaxAlcohol != nil {
-		qb.WriteString(fmt.Sprintf(" AND alcohol <= $%d", argPosition))
-		cb.WriteString(fmt.Sprintf(" AND alcohol <= $%d", argPosition))
-		args = append(args, *filters.MaxAlcohol)
-		argPosition++
-	}
-
-	if filters.Taste != "" {
-		qb.WriteString(fmt.Sprintf(" AND taste = $%d", argPosition))
-		cb.WriteString(fmt.Sprintf(" AND taste = $%d", argPosition))
-		args = append(args, filters.Taste)
-	}
+	appendBeerFilterConditions(&qb, &cb, filters, &args, &argPosition)
 
 	// Get total count of filtered beers
 	var total int
@@ -444,7 +419,7 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 	}
 
 	// Fallback fuzzy se FTS não retornar resultados
-	if filters.Query != "" && total == 0 {
+	if filters.Query != "" && total == 0 && (filters.Fuzzy == nil || *filters.Fuzzy) {
 		fuzzyMatch = true
 		qb.Reset()
 		qb.Grow(256)
@@ -459,29 +434,14 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 		`)
 		args = append(args, filters.Query)
 		argPosition++
-
-		if filters.Style != "" {
-			qb.WriteString(fmt.Sprintf(" AND style = $%d", argPosition))
-			args = append(args, filters.Style)
-			argPosition++
-		}
-		if filters.MinAlcohol != nil {
-			qb.WriteString(fmt.Sprintf(" AND alcohol >= $%d", argPosition))
-			args = append(args, *filters.MinAlcohol)
-			argPosition++
-		}
-		if filters.MaxAlcohol != nil {
-			qb.WriteString(fmt.Sprintf(" AND alcohol <= $%d", argPosition))
-			args = append(args, *filters.MaxAlcohol)
-			argPosition++
-		}
-		if filters.Taste != "" {
-			qb.WriteString(fmt.Sprintf(" AND taste = $%d", argPosition))
-			args = append(args, filters.Taste)
-			argPosition++
+		fuzzyCountQuery := strings.Builder{}
+		fuzzyCountQuery.WriteString("SELECT COUNT(*) FROM beers WHERE name_desc_trgm % $1")
+		appendBeerFilterConditions(&qb, &fuzzyCountQuery, filters, &args, &argPosition)
+		if err := scanRow(ctx, r.db, fuzzyCountQuery.String(), args, &total); err != nil {
+			return nil, 0, fuzzyMatch, fmt.Errorf("failed to count fuzzy search results: %w", err)
 		}
 
-		qb.WriteString(fmt.Sprintf(" ORDER BY rank DESC LIMIT $%d OFFSET $%d", argPosition, argPosition+1))
+		qb.WriteString(fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", beerSortOrder(filters.SortBy), argPosition, argPosition+1))
 		args = append(args, filters.PageSize, (filters.Page-1)*filters.PageSize)
 
 		rows, err := r.db.QueryContext(ctx, qb.String(), args...)
@@ -525,7 +485,9 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 	}
 
 	// Ordenação normal por relevância (FTS)
-	qb.WriteString(" ORDER BY rank DESC, name ASC LIMIT $")
+	qb.WriteString(" ORDER BY ")
+	qb.WriteString(beerSortOrder(filters.SortBy))
+	qb.WriteString(" LIMIT $")
 	argPosition = len(args) + 1
 	qb.WriteString(fmt.Sprintf("%d OFFSET $%d", argPosition, argPosition+1))
 	args = append(args, filters.PageSize, (filters.Page-1)*filters.PageSize)
@@ -570,6 +532,50 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 	}
 
 	return beers, total, fuzzyMatch, nil
+}
+
+func appendBeerFilterConditions(query, count *strings.Builder, filters model.BeerFilters, args *[]interface{}, position *int) {
+	if filters.Style != "" {
+		query.WriteString(fmt.Sprintf(" AND style = $%d", *position))
+		count.WriteString(fmt.Sprintf(" AND style = $%d", *position))
+		*args = append(*args, filters.Style)
+		(*position)++
+	}
+	if filters.MinAlcohol != nil {
+		query.WriteString(fmt.Sprintf(" AND alcohol >= $%d", *position))
+		count.WriteString(fmt.Sprintf(" AND alcohol >= $%d", *position))
+		*args = append(*args, *filters.MinAlcohol)
+		(*position)++
+	}
+	if filters.MaxAlcohol != nil {
+		query.WriteString(fmt.Sprintf(" AND alcohol <= $%d", *position))
+		count.WriteString(fmt.Sprintf(" AND alcohol <= $%d", *position))
+		*args = append(*args, *filters.MaxAlcohol)
+		(*position)++
+	}
+	if filters.Taste != "" {
+		query.WriteString(fmt.Sprintf(" AND taste = $%d", *position))
+		count.WriteString(fmt.Sprintf(" AND taste = $%d", *position))
+		*args = append(*args, filters.Taste)
+		(*position)++
+	}
+	if filters.BreweryID != "" {
+		query.WriteString(fmt.Sprintf(" AND brewery_id = $%d", *position))
+		count.WriteString(fmt.Sprintf(" AND brewery_id = $%d", *position))
+		*args = append(*args, filters.BreweryID)
+		(*position)++
+	}
+}
+
+func beerSortOrder(sortBy string) string {
+	switch sortBy {
+	case "name":
+		return "LOWER(name) ASC, id ASC"
+	case "createdAt":
+		return "created_at DESC, id ASC"
+	default:
+		return "rank DESC, LOWER(name) ASC, id ASC"
+	}
 }
 
 // GetAll retrieves all beers from the PostgreSQL database.

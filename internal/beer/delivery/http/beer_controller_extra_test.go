@@ -82,6 +82,64 @@ func TestSearchBeers(t *testing.T) {
 	}
 }
 
+func TestSearchBeersCombinesFiltersAndSort(t *testing.T) {
+	mockBeerUsecase = new(MockBeerUsecase)
+	controller := NewBeerController(mockBeerUsecase, mockLogger, nil)
+	breweryID := "650e8400-e29b-41d4-a716-446655440000"
+	fuzzy := false
+	mockBeerUsecase.On("SearchBeers", mock.Anything, model.BeerFilters{
+		Query:      "ipa",
+		Style:      "IPA",
+		Taste:      "Amargo",
+		MinAlcohol: float64Ptr(4),
+		MaxAlcohol: float64Ptr(6),
+		BreweryID:  breweryID,
+		SortBy:     "name",
+		Page:       2,
+		PageSize:   25,
+		Fuzzy:      &fuzzy,
+	}).Return([]model.Beer{{ID: "1", Name: "IPA"}}, 1, false, nil).Once()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/beers/search?q=ipa&style=IPA&taste=Amargo&minAlcohol=4&maxAlcohol=6&breweryId="+breweryID+"&sort=name&page=2&limit=25&fuzzy=false", nil)
+	rr := httptest.NewRecorder()
+	controller.SearchBeers(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body=%s)", rr.Code, http.StatusOK, rr.Body.String())
+	}
+	mockBeerUsecase.AssertExpectations(t)
+}
+
+func TestSearchBeersRejectsInvalidFilters(t *testing.T) {
+	for _, query := range []string{
+		"breweryId=invalid",
+		"taste=unsupported",
+		"sort=updatedBy",
+		"page=0",
+		"limit=abc",
+		"minAlcohol=NaN",
+		"minAlcohol=8&maxAlcohol=6",
+		"fuzzy=maybe",
+	} {
+		t.Run(query, func(t *testing.T) {
+			mockBeerUsecase = new(MockBeerUsecase)
+			controller := NewBeerController(mockBeerUsecase, mockLogger, nil)
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/beers/search?"+query, nil)
+			rr := httptest.NewRecorder()
+
+			controller.SearchBeers(rr, req)
+
+			if rr.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want %d (body=%s)", rr.Code, http.StatusBadRequest, rr.Body.String())
+			}
+			if rr.Header().Get("Content-Type") != "application/problem+json" {
+				t.Fatalf("content type = %q, want application/problem+json", rr.Header().Get("Content-Type"))
+			}
+			mockBeerUsecase.AssertNotCalled(t, "SearchBeers", mock.Anything, mock.Anything)
+		})
+	}
+}
+
 func TestGetEnums(t *testing.T) {
 	mockBeerUsecase = new(MockBeerUsecase)
 	controller := NewBeerController(mockBeerUsecase, mockLogger, nil)
