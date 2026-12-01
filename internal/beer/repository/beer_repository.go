@@ -432,11 +432,12 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 
 		qb.WriteString(`
 			SELECT id, name, style, description, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, updated_at, media, purchase_location, purchase_map_url,
-			       similarity(COALESCE(name, '') || ' ' || COALESCE(description, ''), $1) AS rank
+			       similarity(name_desc_trgm, $1) AS rank
 			FROM beers
-			WHERE COALESCE(name, '') || ' ' || COALESCE(description, '') % $1
+			WHERE name_desc_trgm % $1
 		`)
 		args = append(args, filters.Query)
+		argPosition++
 
 		if filters.Style != "" {
 			qb.WriteString(fmt.Sprintf(" AND style = $%d", argPosition))

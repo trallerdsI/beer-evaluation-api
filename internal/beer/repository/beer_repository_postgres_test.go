@@ -647,6 +647,26 @@ func TestPostgresBeerRepository_SearchBeers_QueryError(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+func TestPostgresBeerRepository_SearchBeers_FuzzyUsesTrigramColumn(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	repo := &PostgresBeerRepository{db: db}
+
+	mock.ExpectQuery("SELECT COUNT").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
+	mock.ExpectQuery("name_desc_trgm").
+		WithArgs("ipaa", "Ale", 10, 0).
+		WillReturnError(http.ErrHandlerTimeout)
+
+	_, _, _, err = repo.SearchBeers(context.Background(), model.BeerFilters{
+		Query: "ipaa", Style: "Ale", Page: 1, PageSize: 10,
+	})
+	require.Error(t, err)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestPostgresBeerRepository_GetAdminStats(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
