@@ -102,9 +102,9 @@ func readAll(r io.Reader) ([]byte, error) {
 
 // JWKSCache provides a thread-safe cache for JWKS keys with TTL.
 type JWKSCache struct {
-	mu    sync.RWMutex
-	keys  map[string]cachedKey
-	ttl   time.Duration
+	mu   sync.RWMutex
+	keys map[string]cachedKey
+	ttl  time.Duration
 }
 
 func NewJWKSCache(ttl time.Duration) *JWKSCache {

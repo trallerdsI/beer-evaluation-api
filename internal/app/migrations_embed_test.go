@@ -21,6 +21,7 @@ func TestEmbeddedMigrationsPresent(t *testing.T) {
 		"add_updated_at.sql",
 		"extend_media.sql",
 		"drop_legacy_comments_table.sql",
+		"016_create_breweries_table.sql",
 	}
 	for _, name := range want {
 		data, err := readMigrationSQL("migrations/" + name)
@@ -33,6 +34,22 @@ func TestEmbeddedMigrationsPresent(t *testing.T) {
 		up := strings.ToUpper(string(data))
 		if !strings.Contains(up, "CREATE") && !strings.Contains(up, "ALTER") && !strings.Contains(up, "DROP") {
 			t.Fatalf("migração %s parece inválida (sem CREATE/ALTER/DROP)", name)
+		}
+	}
+}
+
+func TestBreweryMigrationEnforcesNormalizedNameUniqueness(t *testing.T) {
+	data, err := readMigrationSQL("migrations/016_create_breweries_table.sql")
+	if err != nil {
+		t.Fatalf("read brewery migration: %v", err)
+	}
+	migration := strings.ToUpper(string(data))
+	for _, expected := range []string{
+		"CREATE UNIQUE INDEX IF NOT EXISTS BREWERIES_NAME_NORMALIZED_KEY",
+		"ON BREWERIES (LOWER(BTRIM(NAME)))",
+	} {
+		if !strings.Contains(migration, expected) {
+			t.Errorf("brewery migration missing %q", expected)
 		}
 	}
 }
