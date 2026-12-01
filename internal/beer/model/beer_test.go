@@ -82,21 +82,61 @@ func TestIsFinish(t *testing.T) {
 // os valores válidos aparecem nas listas.
 func TestEnumValues(t *testing.T) {
 	vals := EnumValues()
-	for _, key := range []string{"flavor", "aroma", "color", "body", "carbonation", "finish"} {
+	for _, key := range []string{"taste", "flavor", "aroma", "color", "body", "carbonation", "finish"} {
 		list, ok := vals[key]
 		if !ok || len(list) == 0 {
 			t.Fatalf("expected non-empty list for %q", key)
 		}
 	}
-	// Sabor válido deve constar na lista.
-	found := false
-	for _, f := range vals["flavor"] {
-		if f == string(FlavorBitter) {
-			found = true
+	if len(vals["taste"]) != len(vals["flavor"]) {
+		t.Fatal("taste and legacy flavor allowlists must match")
+	}
+	for i := range vals["taste"] {
+		if vals["taste"][i] != vals["flavor"][i] {
+			t.Fatal("taste and legacy flavor allowlists must match")
 		}
 	}
-	if !found {
-		t.Error("expected FlavorBitter in flavor enum list")
+	for _, value := range vals["taste"] {
+		if !IsFlavor(Flavor(value)) {
+			t.Errorf("taste enum returned unsupported value %q", value)
+		}
+	}
+	accepts := map[string]func(string) bool{
+		"aroma":       func(value string) bool { return IsAroma(Aroma(value)) },
+		"color":       func(value string) bool { return IsColor(Color(value)) },
+		"body":        func(value string) bool { return IsBody(Body(value)) },
+		"carbonation": func(value string) bool { return IsCarbonation(Carbonation(value)) },
+		"finish":      func(value string) bool { return IsFinish(Finish(value)) },
+	}
+	for key, acceptsValue := range accepts {
+		for _, value := range vals[key] {
+			if !acceptsValue(value) {
+				t.Errorf("%s enum returned unsupported value %q", key, value)
+			}
+		}
+	}
+	if _, ok := vals["style"]; ok {
+		t.Fatal("free-form styles must not be exposed as an enum")
+	}
+}
+
+func TestBeerNormalizeAttributes(t *testing.T) {
+	beer := Beer{
+		Style:       "  IPA  ",
+		Taste:       Flavor(" Doce "),
+		Aroma:       Aroma(" Floral "),
+		Color:       Color(" Clara "),
+		Body:        Body(" Leve "),
+		Carbonation: Carbonation(" Baixa "),
+		Finish:      Finish(" Seco "),
+	}
+
+	beer.NormalizeAttributes()
+
+	if beer.Style != "IPA" || beer.Taste != FlavorSweet || beer.Aroma != AromaFloral ||
+		beer.Color != ColorPale || beer.Body != BodyLight ||
+		beer.Carbonation != CarbonationLow || beer.Finish != FinishDry {
+		t.Fatalf("attributes were not normalized: %+v", beer)
 	}
 }
 

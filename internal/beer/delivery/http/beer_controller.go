@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/microcosm-cc/bluemonday"
@@ -173,7 +174,8 @@ func validationMessage(err error) string {
 // (ex: "Name: valor inválido para a regra 'min'"), SEM o prefixo interno
 // "Error 400: invalid beer:" — evitando vazar a string crua do AppError no
 // corpo da resposta (OWASP A05).
-func (c *BeerController) validateBeer(beer model.Beer) error {
+func (c *BeerController) validateBeer(beer *model.Beer) error {
+	beer.NormalizeAttributes()
 	if err := validate.Struct(beer); err != nil {
 		return appErrors.NewAppError(400, validationMessage(err), nil)
 	}
@@ -256,7 +258,7 @@ func (c *BeerController) CreateBeer(w http.ResponseWriter, r *http.Request) {
 	beer.Name = sanitizer.Sanitize(beer.Name)
 	beer.Description = sanitizer.Sanitize(beer.Description)
 
-	if err := c.validateBeer(beer); err != nil {
+	if err := c.validateBeer(&beer); err != nil {
 		var appErr *appErrors.AppError
 		if stdErrors.As(err, &appErr) {
 			sendAppError(w, r, appErr)
@@ -306,7 +308,7 @@ func (c *BeerController) UpdateBeer(w http.ResponseWriter, r *http.Request) {
 	beer.Name = sanitizer.Sanitize(beer.Name)
 	beer.Description = sanitizer.Sanitize(beer.Description)
 
-	if err := c.validateBeer(beer); err != nil {
+	if err := c.validateBeer(&beer); err != nil {
 		var appErr *appErrors.AppError
 		if stdErrors.As(err, &appErr) {
 			sendAppError(w, r, appErr)
@@ -468,12 +470,12 @@ func (c *BeerController) SearchBeers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	style := query.Get("style")
-	if len(style) > 100 {
-		sendSearchParameterError(w, r, "style", "Style cannot exceed 100 characters.")
+	style := strings.TrimSpace(query.Get("style"))
+	if utf8.RuneCountInString(style) > 50 {
+		sendSearchParameterError(w, r, "style", "Style cannot exceed 50 characters.")
 		return
 	}
-	taste := query.Get("taste")
+	taste := strings.TrimSpace(query.Get("taste"))
 	if taste != "" && !model.IsFlavor(model.Flavor(taste)) {
 		sendSearchParameterError(w, r, "taste", "Taste is not a supported value.")
 		return
@@ -597,9 +599,9 @@ func sendSearchParameterError(w http.ResponseWriter, r *http.Request, field, det
 	sendAppError(w, r, appErr)
 }
 
-// GetEnums devolve os valores aceites para os enums do domínio (style, taste,
-// aroma, color, body, carbonation, finish). O backend é a fonte da verdade:
-// o app Flutter consome esta lista e não aceita entrada livre do utilizador.
+// GetEnums devolve os valores aceites para os atributos sensoriais. Style
+// permanece texto livre. O backend é a fonte da verdade:
+// o app Flutter consome esta lista para validar as características sensoriais.
 // RFC 9111: lista quase estática do domínio — ETag por conteúdo e cache longo
 // (1h), poupando polling do app móvel.
 func (c *BeerController) GetEnums(w http.ResponseWriter, r *http.Request) {

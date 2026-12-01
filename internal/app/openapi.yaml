@@ -736,7 +736,8 @@ paths:
           name: style
           schema:
             type: string
-            maxLength: 100
+            maxLength: 50
+          description: Free-form style filter; surrounding whitespace is trimmed.
         - in: query
           name: taste
           schema:
@@ -1862,6 +1863,8 @@ components:
           type: string
         style:
           type: string
+          maxLength: 50
+          description: Free-form style; it is not restricted to an enum vocabulary.
         imageUrl:
           type: string
           format: uri
@@ -2223,6 +2226,8 @@ components:
           type: string
         style:
           type: string
+          maxLength: 50
+          description: Free-form style; it is not restricted to an enum vocabulary.
         description:
           type: string
         imageUrl:
@@ -2287,6 +2292,8 @@ components:
           nullable: true
         style:
           type: string
+          maxLength: 50
+          description: Free-form style; surrounding whitespace is trimmed on create and update.
         description:
           type: string
           maxLength: 500
@@ -2300,16 +2307,28 @@ components:
           maximum: 100
         taste:
           type: string
+          description: Optional; surrounding whitespace is trimmed. Omit or use an empty/whitespace-only value to leave unset; other values must match the taste enum.
+          enum: ["", Doce, Amargo, Frutado, Especiarias, Salgado, Azedo]
         aroma:
           type: string
+          description: Optional; surrounding whitespace is trimmed. Omit or use an empty/whitespace-only value to leave unset; other values must match the aroma enum.
+          enum: ["", Floral, Frutado, Malte, Especiarias, Terroso, Cítrico, Torrado]
         color:
           type: string
+          description: Optional; surrounding whitespace is trimmed. Omit or use an empty/whitespace-only value to leave unset; other values must match the color enum.
+          enum: ["", Clara, Âmbar, Marrom, Escura, Preta]
         body:
           type: string
+          description: Optional; surrounding whitespace is trimmed. Omit or use an empty/whitespace-only value to leave unset; other values must match the body enum.
+          enum: ["", Leve, Médio, Encorpado]
         carbonation:
           type: string
+          description: Optional; surrounding whitespace is trimmed. Omit or use an empty/whitespace-only value to leave unset; other values must match the carbonation enum.
+          enum: ["", Baixa, Média, Alta, Natural, Forçada]
         finish:
           type: string
+          description: Optional; surrounding whitespace is trimmed. Omit or use an empty/whitespace-only value to leave unset; other values must match the finish enum.
+          enum: ["", Seco, Doce, Amargo, Limpo, Persistente]
         purchaseLocation:
           type: string
           maxLength: 255
@@ -2485,30 +2504,44 @@ components:
     EnumsResponse:
       type: object
       properties:
-        flavor:
+        taste:
           type: array
+          description: Canonical allowlist for Beer.taste; does not include the empty/unset value.
           items:
             type: string
+            enum: [Doce, Amargo, Frutado, Especiarias, Salgado, Azedo]
+        flavor:
+          type: array
+          deprecated: true
+          description: Backward-compatible alias for taste.
+          items:
+            type: string
+            enum: [Doce, Amargo, Frutado, Especiarias, Salgado, Azedo]
         aroma:
           type: array
           items:
             type: string
+            enum: [Floral, Frutado, Malte, Especiarias, Terroso, Cítrico, Torrado]
         color:
           type: array
           items:
             type: string
+            enum: [Clara, Âmbar, Marrom, Escura, Preta]
         body:
           type: array
           items:
             type: string
+            enum: [Leve, Médio, Encorpado]
         carbonation:
           type: array
           items:
             type: string
+            enum: [Baixa, Média, Alta, Natural, Forçada]
         finish:
           type: array
           items:
             type: string
+            enum: [Seco, Doce, Amargo, Limpo, Persistente]
 
     MediaItem:
       type: object

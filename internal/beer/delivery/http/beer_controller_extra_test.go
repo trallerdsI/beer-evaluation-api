@@ -100,7 +100,7 @@ func TestSearchBeersCombinesFiltersAndSort(t *testing.T) {
 		Fuzzy:      &fuzzy,
 	}).Return([]model.Beer{{ID: "1", Name: "IPA"}}, 1, false, nil).Once()
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/beers/search?q=ipa&style=IPA&taste=Amargo&minAlcohol=4&maxAlcohol=6&breweryId="+breweryID+"&sort=name&page=2&limit=25&fuzzy=false", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/beers/search?q=ipa&style=%20IPA%20&taste=%20Amargo%20&minAlcohol=4&maxAlcohol=6&breweryId="+breweryID+"&sort=name&page=2&limit=25&fuzzy=false", nil)
 	rr := httptest.NewRecorder()
 	controller.SearchBeers(rr, req)
 
@@ -117,6 +117,7 @@ func TestSearchBeersRejectsInvalidFilters(t *testing.T) {
 		"sort=updatedBy",
 		"page=0",
 		"limit=abc",
+		"style=" + strings.Repeat("x", 51),
 		"minAlcohol=NaN",
 		"minAlcohol=8&maxAlcohol=6",
 		"fuzzy=maybe",

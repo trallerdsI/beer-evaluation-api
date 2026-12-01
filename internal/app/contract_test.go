@@ -103,6 +103,19 @@ func TestContract_EnumsEndpoint(t *testing.T) {
 	if _, ok := resp["flavor"]; !ok {
 		t.Fatal("resposta de enums deve conter 'flavor'")
 	}
+	taste, ok := resp["taste"]
+	if !ok || len(taste) == 0 {
+		t.Fatal("resposta de enums deve conter valores para 'taste'")
+	}
+	flavor := resp["flavor"]
+	if len(taste) != len(flavor) {
+		t.Fatal("'taste' e o alias legado 'flavor' devem conter os mesmos valores")
+	}
+	for i := range taste {
+		if taste[i] != flavor[i] {
+			t.Fatal("'taste' e o alias legado 'flavor' devem conter os mesmos valores")
+		}
+	}
 }
 
 func TestContract_DataRoutes_UnavailableWhenDBIsNil(t *testing.T) {

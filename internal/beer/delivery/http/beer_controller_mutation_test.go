@@ -294,6 +294,122 @@ func TestMutationStatusCodes(t *testing.T) {
 	}
 }
 
+func TestBeerMutationsNormalizeAttributesConsistently(t *testing.T) {
+	for _, method := range []string{http.MethodPost, http.MethodPut} {
+		t.Run(method, func(t *testing.T) {
+			m := new(MockBeerUsecase)
+			controller := NewBeerController(m, mockLogger, nil)
+			var captured model.Beer
+
+			if method == http.MethodPost {
+				m.On("Create", mock.Anything, mock.Anything).
+					Run(func(args mock.Arguments) { captured = *args.Get(1).(*model.Beer) }).
+					Return(nil).Once()
+			} else {
+				m.On("Update", mock.Anything, "1", mock.Anything).
+					Run(func(args mock.Arguments) { captured = args.Get(2).(model.Beer) }).
+					Return(nil).Once()
+			}
+
+			body := `{"name":"Test Beer","style":"  Experimental  ","taste":" Doce ","aroma":" Floral "}`
+			req := httptest.NewRequest(method, "/beers", strings.NewReader(body))
+			if method == http.MethodPut {
+				req.SetPathValue("id", "1")
+			}
+			rr := httptest.NewRecorder()
+			if method == http.MethodPost {
+				controller.CreateBeer(rr, req)
+			} else {
+				controller.UpdateBeer(rr, req)
+			}
+
+			wantStatus := http.StatusCreated
+			if method == http.MethodPut {
+				wantStatus = http.StatusOK
+			}
+			if rr.Code != wantStatus {
+				t.Fatalf("status = %d, want %d (body=%s)", rr.Code, wantStatus, rr.Body.String())
+			}
+			if captured.Style != "Experimental" || captured.Taste != model.FlavorSweet || captured.Aroma != model.AromaFloral {
+				t.Fatalf("attributes were not normalized: %+v", captured)
+			}
+			m.AssertExpectations(t)
+		})
+	}
+}
+
+func TestBeerMutationsAcceptOmittedOrEmptyOptionalAttributes(t *testing.T) {
+	for _, method := range []string{http.MethodPost, http.MethodPut} {
+		t.Run(method, func(t *testing.T) {
+			m := new(MockBeerUsecase)
+			controller := NewBeerController(m, mockLogger, nil)
+			if method == http.MethodPost {
+				m.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
+			} else {
+				m.On("Update", mock.Anything, "1", mock.Anything).Return(nil).Once()
+			}
+
+			req := httptest.NewRequest(method, "/beers", strings.NewReader(`{"name":"Test Beer","style":"  ","taste":"  "}`))
+			if method == http.MethodPut {
+				req.SetPathValue("id", "1")
+			}
+			rr := httptest.NewRecorder()
+			if method == http.MethodPost {
+				controller.CreateBeer(rr, req)
+			} else {
+				controller.UpdateBeer(rr, req)
+			}
+
+			wantStatus := http.StatusCreated
+			if method == http.MethodPut {
+				wantStatus = http.StatusOK
+			}
+			if rr.Code != wantStatus {
+				t.Fatalf("status = %d, want %d (body=%s)", rr.Code, wantStatus, rr.Body.String())
+			}
+			m.AssertExpectations(t)
+		})
+	}
+}
+
+func TestBeerMutationsRejectUnknownEnumsAndOversizedStyle(t *testing.T) {
+	for _, method := range []string{http.MethodPost, http.MethodPut} {
+		for field, value := range map[string]string{
+			"taste":       "unknown",
+			"aroma":       "unknown",
+			"color":       "unknown",
+			"body":        "unknown",
+			"carbonation": "unknown",
+			"finish":      "unknown",
+			"style":       strings.Repeat("x", 51),
+		} {
+			t.Run(method+"/"+field, func(t *testing.T) {
+				m := new(MockBeerUsecase)
+				controller := NewBeerController(m, mockLogger, nil)
+				payload, err := json.Marshal(map[string]string{"name": "Test Beer", field: value})
+				if err != nil {
+					t.Fatal(err)
+				}
+				req := httptest.NewRequest(method, "/beers", bytes.NewReader(payload))
+				if method == http.MethodPut {
+					req.SetPathValue("id", "1")
+				}
+				rr := httptest.NewRecorder()
+				if method == http.MethodPost {
+					controller.CreateBeer(rr, req)
+					m.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+				} else {
+					controller.UpdateBeer(rr, req)
+					m.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+				}
+				if rr.Code != http.StatusBadRequest {
+					t.Fatalf("status = %d, want %d (body=%s)", rr.Code, http.StatusBadRequest, rr.Body.String())
+				}
+			})
+		}
+	}
+}
+
 // === Validação de payload malicioso / estrutural (Camada de Transporte) ===
 
 func TestAddComment_RejectsOversizedText(t *testing.T) {
