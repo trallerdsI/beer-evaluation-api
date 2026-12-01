@@ -84,3 +84,17 @@ func TestSetCacheHeaders(t *testing.T) {
 		t.Fatalf("Cache-Control = %q", w.Header().Get("Cache-Control"))
 	}
 }
+
+func TestPrivateCacheHeaders(t *testing.T) {
+	w := httptest.NewRecorder()
+	SetPrivateCacheHeaders(w, `"v1"`, 120, true)
+	if got := w.Header().Get("Cache-Control"); got != "private, max-age=120, must-revalidate" {
+		t.Fatalf("Cache-Control = %q", got)
+	}
+
+	w = httptest.NewRecorder()
+	SendPrivateNotModified(w, `"v1"`)
+	if w.Code != http.StatusNotModified || w.Header().Get("Cache-Control") != "private, max-age=0, must-revalidate" {
+		t.Fatalf("private 304 response has status %d and Cache-Control %q", w.Code, w.Header().Get("Cache-Control"))
+	}
+}

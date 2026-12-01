@@ -249,6 +249,9 @@ func TestUserGetProfileSuccess(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rr.Code)
 	}
+	if got := rr.Header().Get("Cache-Control"); !strings.HasPrefix(got, "private,") {
+		t.Fatalf("Cache-Control = %q, want private cache policy", got)
+	}
 	var got model.User
 	if err := json.Unmarshal(rr.Body.Bytes(), &got); err != nil {
 		t.Fatalf("invalid JSON: %v", err)

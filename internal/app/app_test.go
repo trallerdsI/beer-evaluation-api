@@ -225,6 +225,79 @@ func TestBreweryMutationRoutesRequireAdmin(t *testing.T) {
 	}
 }
 
+func TestSensitiveBeerModerationRoutesRequireAdmin(t *testing.T) {
+	token, err := auth.GenerateToken("user-1", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := BuildRouterWithDBErr(nil, nil, testLogger(t))
+	for _, route := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/reports"},
+		{http.MethodDelete, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/comments/550e8400-e29b-41d4-a716-446655440001"},
+	} {
+		t.Run(route.method+route.path, func(t *testing.T) {
+			unauthenticated := httptest.NewRecorder()
+			handler.ServeHTTP(unauthenticated, httptest.NewRequest(route.method, route.path, nil))
+			if unauthenticated.Code != http.StatusUnauthorized {
+				t.Fatalf("unauthenticated status = %d, want %d", unauthenticated.Code, http.StatusUnauthorized)
+			}
+
+			nonAdmin := httptest.NewRequest(route.method, route.path, nil)
+			nonAdmin.Header.Set("Authorization", "Bearer "+token)
+			forbidden := httptest.NewRecorder()
+			handler.ServeHTTP(forbidden, nonAdmin)
+			if forbidden.Code != http.StatusForbidden {
+				t.Fatalf("non-admin status = %d, want %d (body=%s)", forbidden.Code, http.StatusForbidden, forbidden.Body.String())
+			}
+		})
+	}
+}
+
+func TestReportRateLimitIsSharedAcrossRequests(t *testing.T) {
+	t.Setenv("RATE_LIMIT_DISABLED", "false")
+	token, err := auth.GenerateToken("rate-limit-user", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := BuildRouterWithDBErr(nil, nil, testLogger(t))
+	for i := 1; i <= 6; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/beers/beer-1/reports", strings.NewReader(`{"reason":"invalid"}`))
+		req.RemoteAddr = "198.51.100.91:12345"
+		req.Header.Set("Authorization", "Bearer "+token)
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+
+		want := http.StatusBadRequest
+		if i == 6 {
+			want = http.StatusTooManyRequests
+		}
+		if rr.Code != want {
+			t.Fatalf("request %d status = %d, want %d (body=%s)", i, rr.Code, want, rr.Body.String())
+		}
+	}
+}
+
+func TestLoginRouteRateLimit(t *testing.T) {
+	t.Setenv("RATE_LIMIT_DISABLED", "false")
+	handler := BuildRouterWithDBErr(nil, nil, testLogger(t))
+	for i := 1; i <= 6; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/users/login", strings.NewReader(`{}`))
+		req.RemoteAddr = "198.51.100.92:12345"
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, req)
+
+		if i == 6 && rr.Code != http.StatusTooManyRequests {
+			t.Fatalf("request %d status = %d, want %d (body=%s)", i, rr.Code, http.StatusTooManyRequests, rr.Body.String())
+		}
+		if i < 6 && rr.Code == http.StatusTooManyRequests {
+			t.Fatalf("request %d unexpectedly rate limited", i)
+		}
+	}
+}
+
 func TestBuildRouterWithDBErr_NilDB_OperationalEndpoints(t *testing.T) {
 	logger := testLogger(t)
 	handler := BuildRouterWithDBErr(nil, sql.ErrConnDone, logger)

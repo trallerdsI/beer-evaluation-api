@@ -35,6 +35,9 @@ func NewModerationUsecase(moderationRepo repository.ModerationRepository, beerRe
 }
 
 func (u *moderationUsecase) ReportBeer(ctx context.Context, beerID, userID string, input model.BeerReportInput) error {
+	if err := requireActor(ctx, userID); err != nil {
+		return err
+	}
 	report := &model.BeerReport{
 		ID:          uuid.MustNewV7(),
 		BeerID:      beerID,
@@ -48,22 +51,34 @@ func (u *moderationUsecase) ReportBeer(ctx context.Context, beerID, userID strin
 }
 
 func (u *moderationUsecase) GetReportsByBeerID(ctx context.Context, beerID string, limit, offset int) ([]model.BeerReport, int, error) {
+	if err := requireAdmin(ctx, "view reports"); err != nil {
+		return nil, 0, err
+	}
 	return u.moderationRepo.GetReportsByBeerID(ctx, beerID, limit, offset)
 }
 
 func (u *moderationUsecase) GetReports(ctx context.Context, filter model.ReportFilter) ([]model.BeerReport, int, error) {
+	if err := requireAdmin(ctx, "view reports"); err != nil {
+		return nil, 0, err
+	}
 	return u.moderationRepo.GetReports(ctx, filter)
 }
 
 func (u *moderationUsecase) ResolveReport(ctx context.Context, reportID, status, adminID string) error {
-	if !middleware.IsAdmin(ctx) {
-		return errors.NewAppError(http.StatusForbidden, "only admins can resolve reports", nil)
+	if err := requireAdmin(ctx, "resolve reports"); err != nil {
+		return err
+	}
+	if err := requireActor(ctx, adminID); err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	return u.moderationRepo.ResolveReport(ctx, reportID, status, &adminID, now)
 }
 
 func (u *moderationUsecase) RequestDeletion(ctx context.Context, beerID, userID string, input model.BeerDeletionRequestInput) error {
+	if err := requireActor(ctx, userID); err != nil {
+		return err
+	}
 	req := &model.BeerDeletionRequest{
 		ID:        uuid.MustNewV7(),
 		BeerID:    beerID,
@@ -77,12 +92,18 @@ func (u *moderationUsecase) RequestDeletion(ctx context.Context, beerID, userID 
 }
 
 func (u *moderationUsecase) GetDeletionRequests(ctx context.Context, filter model.DeletionRequestFilter) ([]model.BeerDeletionRequest, int, error) {
+	if err := requireAdmin(ctx, "view deletion requests"); err != nil {
+		return nil, 0, err
+	}
 	return u.moderationRepo.GetDeletionRequests(ctx, filter)
 }
 
 func (u *moderationUsecase) ResolveDeletionRequest(ctx context.Context, reqID, status, adminID string) error {
-	if !middleware.IsAdmin(ctx) {
-		return errors.NewAppError(http.StatusForbidden, "only admins can resolve deletion requests", nil)
+	if err := requireAdmin(ctx, "resolve deletion requests"); err != nil {
+		return err
+	}
+	if err := requireActor(ctx, adminID); err != nil {
+		return err
 	}
 
 	return u.moderationRepo.ExecInTx(ctx, func(ctx context.Context, txRepo repository.ModerationRepository, txBeerRepo repository.BeerRepository) error {
@@ -115,4 +136,19 @@ func (u *moderationUsecase) ResolveDeletionRequest(ctx context.Context, reqID, s
 		}
 		return nil
 	})
+}
+
+func requireAdmin(ctx context.Context, action string) error {
+	if !middleware.IsAdmin(ctx) {
+		return errors.NewAppError(http.StatusForbidden, "only admins can "+action, nil)
+	}
+	return nil
+}
+
+func requireActor(ctx context.Context, actorID string) error {
+	userID, ok := middleware.UserIDFromContext(ctx)
+	if !ok || userID == "" || actorID != userID {
+		return errors.NewAppError(http.StatusForbidden, "actor does not match authenticated user", nil)
+	}
+	return nil
 }

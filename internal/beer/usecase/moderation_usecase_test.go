@@ -57,6 +57,56 @@ func TestResolveReport_AdminOnly(t *testing.T) {
 	mockModerationRepo.AssertExpectations(t)
 }
 
+func TestModerationListsAreAdminOnly(t *testing.T) {
+	userCtx := middleware.WithUserID(context.Background(), "user-1", "")
+	for _, test := range []struct {
+		name string
+		call func(ModerationUsecase) error
+	}{
+		{
+			name: "beer reports",
+			call: func(uc ModerationUsecase) error {
+				_, _, err := uc.GetReportsByBeerID(userCtx, "beer-1", 20, 0)
+				return err
+			},
+		},
+		{
+			name: "all reports",
+			call: func(uc ModerationUsecase) error {
+				_, _, err := uc.GetReports(userCtx, model.ReportFilter{})
+				return err
+			},
+		},
+		{
+			name: "deletion requests",
+			call: func(uc ModerationUsecase) error {
+				_, _, err := uc.GetDeletionRequests(userCtx, model.DeletionRequestFilter{})
+				return err
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := new(beerRepo.MockModerationRepository)
+			uc := NewModerationUsecase(repo, new(beerRepo.MockBeerRepository))
+			err := test.call(uc)
+			assertForbidden(t, err)
+			repo.AssertExpectations(t)
+		})
+	}
+}
+
+func TestModerationActionsUseAuthenticatedActorID(t *testing.T) {
+	repo := new(beerRepo.MockModerationRepository)
+	uc := NewModerationUsecase(repo, new(beerRepo.MockBeerRepository))
+	ctx := middleware.WithUserID(context.Background(), "user-1", "")
+
+	err := uc.ReportBeer(ctx, "beer-1", "user-2", model.BeerReportInput{Reason: model.ReportReasonDuplicate})
+	assertForbidden(t, err)
+	err = uc.RequestDeletion(ctx, "beer-1", "user-2", model.BeerDeletionRequestInput{Reason: model.DeletionReasonDuplicate})
+	assertForbidden(t, err)
+	repo.AssertExpectations(t)
+}
+
 func TestRequestDeletion(t *testing.T) {
 	mockModerationRepo := new(beerRepo.MockModerationRepository)
 	mockBeerRepo := new(beerRepo.MockBeerRepository)
@@ -93,4 +143,12 @@ func TestResolveDeletionRequest_AutoDelete(t *testing.T) {
 
 	assert.NoError(t, err)
 	mockModerationRepo.AssertExpectations(t)
+}
+
+func assertForbidden(t *testing.T, err error) {
+	t.Helper()
+	assert.Error(t, err)
+	var appErr *appErrors.AppError
+	assert.ErrorAs(t, err, &appErr)
+	assert.Equal(t, 403, appErr.Code)
 }

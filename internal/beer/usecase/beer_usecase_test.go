@@ -145,12 +145,56 @@ func TestUpdate(t *testing.T) {
 
 	beer := model.Beer{ID: "1", Name: "Updated Beer"}
 	existing := model.Beer{ID: "1", Name: "Old Beer", CreatedBy: "user-1"}
+	expected := beer
+	expected.CreatedBy = existing.CreatedBy
 
 	mockRepo.On("GetByID", mock.Anything, "1").Return(existing, nil)
-	mockRepo.On("Update", mock.Anything, "1", beer).Return(nil)
+	mockRepo.On("Update", mock.Anything, "1", expected).Return(nil)
 
 	err := usecase.Update(middleware.WithUserID(context.Background(), "user-1", ""), "1", beer)
 
+	assert.NoError(t, err)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestUpdatePreservesServerManagedFields(t *testing.T) {
+	mockRepo := new(beerRepo.MockBeerRepository)
+	usecase := NewBeerUsecase(mockRepo, moderation.NewNoopModerator(), nil)
+	existing := model.Beer{
+		ID:            "beer-path-id",
+		Name:          "Old Beer",
+		CreatedBy:     "owner-1",
+		CreatedAt:     "created-at",
+		UpdatedAt:     "updated-at",
+		Comments:      []model.Comment{{ID: "comment-1", CreatedBy: "commenter-1", Likes: 2, LikedBy: []string{"user-2"}}},
+		Media:         []model.MediaItem{{URL: "https://example.com/image.jpg", Type: "image/jpeg"}},
+		AverageRating: 4.5,
+		TotalReviews:  3,
+	}
+	requested := model.Beer{
+		ID:            "forged-id",
+		Name:          "Updated Beer",
+		CreatedBy:     "attacker",
+		CreatedAt:     "forged-time",
+		Comments:      []model.Comment{{ID: "forged-comment", CreatedBy: "attacker"}},
+		Media:         []model.MediaItem{{URL: "javascript:alert(1)", Type: "text/html"}},
+		AverageRating: 1,
+		TotalReviews:  999,
+	}
+	expected := requested
+	expected.ID = existing.ID
+	expected.CreatedBy = existing.CreatedBy
+	expected.CreatedAt = existing.CreatedAt
+	expected.UpdatedAt = existing.UpdatedAt
+	expected.Comments = existing.Comments
+	expected.Media = existing.Media
+	expected.AverageRating = existing.AverageRating
+	expected.TotalReviews = existing.TotalReviews
+
+	mockRepo.On("GetByID", mock.Anything, existing.ID).Return(existing, nil)
+	mockRepo.On("Update", mock.Anything, existing.ID, expected).Return(nil)
+
+	err := usecase.Update(middleware.WithUserID(context.Background(), "owner-1", ""), existing.ID, requested)
 	assert.NoError(t, err)
 	mockRepo.AssertExpectations(t)
 }
@@ -434,9 +478,11 @@ func TestUpdateAdminOverride(t *testing.T) {
 
 	existing := model.Beer{ID: "1", Name: "Old", CreatedBy: "owner-1"}
 	updated := model.Beer{ID: "1", Name: "New"}
+	expected := updated
+	expected.CreatedBy = existing.CreatedBy
 
 	mockRepo.On("GetByID", mock.Anything, "1").Return(existing, nil)
-	mockRepo.On("Update", mock.Anything, "1", updated).Return(nil)
+	mockRepo.On("Update", mock.Anything, "1", expected).Return(nil)
 
 	ctx := middleware.WithUserID(context.Background(), "admin-1", usermodel.RoleAdmin)
 	err := uc.Update(ctx, "1", updated)

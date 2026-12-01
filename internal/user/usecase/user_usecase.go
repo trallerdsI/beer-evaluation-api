@@ -339,7 +339,7 @@ func (u *userUsecase) SubscribePush(ctx context.Context, userID string, sub mode
 	if err := requireUserAccess(ctx, userID); err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "subscribe push", "user_id", userID, "endpoint", sub.Endpoint)
+	slog.InfoContext(ctx, "subscribe push", "user_id", userID)
 	sub.UserID = userID
 	if err := u.repo.CreatePushSubscription(ctx, sub); err != nil {
 		slog.ErrorContext(ctx, "failed to subscribe push", "err", err)
@@ -355,7 +355,7 @@ func (u *userUsecase) UnsubscribePush(ctx context.Context, userID, endpoint stri
 	if err := requireUserAccess(ctx, userID); err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "unsubscribe push", "user_id", userID, "endpoint", endpoint)
+	slog.InfoContext(ctx, "unsubscribe push", "user_id", userID)
 	if err := u.repo.DeletePushSubscriptionByEndpoint(ctx, userID, endpoint); err != nil {
 		slog.ErrorContext(ctx, "failed to unsubscribe push", "err", err)
 		return errors.NewAppError(500, "failed to unsubscribe push", err)

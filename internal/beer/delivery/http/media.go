@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 )
+
 // byteReaderAt adapta um []byte para image.DecodeConfig (que espera io.ReaderAt).
 type byteReaderAt struct {
 	data []byte
