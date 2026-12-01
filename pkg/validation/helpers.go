@@ -11,10 +11,10 @@ func FieldLabel(field string) string { //nosec
 	labels := map[string]string{
 		"Name":        "nome",
 		"Style":       "estilo",
+		"Taste":       "sabor",
 		"Description": "descrição",
 		"ImageUrl":    "imagem",
 		"Alcohol":     "teor alcoólico",
-		"Taste":       "sabor",
 		"Aroma":       "aroma",
 		"Color":       "cor",
 		"Body":        "corpo",

@@ -1,6 +1,9 @@
 package model
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // Enums for different characteristics of beer
 type (
@@ -91,16 +94,13 @@ type Comment struct {
 	PurchaseMapURL   *string  `json:"purchaseMapUrl,omitempty"`
 }
 
-// Beer represents a beer object.
-// Todas as colunas da tabela `beers` são NOT NULL (incluindo description e
-// image_url, que passaram por ALTER TABLE). Por isso todos os campos de domínio
-// são obrigatórios (required) e sem defaults: o cliente deve enviar o payload
-// completo ou recebe 400.
+// Beer represents a beer object. Name is required; optional attributes may be
+// omitted and are stored as empty values where the database requires NOT NULL.
 type Beer struct {
 	ID               string      `json:"id"`
 	BreweryID        *string     `json:"breweryId,omitempty" validate:"omitempty,uuid"`
 	Name             string      `json:"name" validate:"required,min=3,max=100"`
-	Style            string      `json:"style" validate:"omitempty"`
+	Style            string      `json:"style" validate:"omitempty,max=50"`
 	Description      string      `json:"description" validate:"max=500"`
 	ImageUrl         string      `json:"imageUrl" validate:"omitempty,https_url"`
 	Alcohol          *float64    `json:"alcohol" validate:"omitempty,min=0,max=100"`
@@ -121,6 +121,17 @@ type Beer struct {
 	// Campos agregados (calculados no repositório, não persistidos).
 	AverageRating float64 `json:"averageRating,omitempty"` // média dos ratings dos comentários
 	TotalReviews  int     `json:"totalReviews,omitempty"`  // nº de comentários com rating
+}
+
+// NormalizeAttributes trims whitespace before validating beer attributes.
+func (b *Beer) NormalizeAttributes() {
+	b.Style = strings.TrimSpace(b.Style)
+	b.Taste = Flavor(strings.TrimSpace(string(b.Taste)))
+	b.Aroma = Aroma(strings.TrimSpace(string(b.Aroma)))
+	b.Color = Color(strings.TrimSpace(string(b.Color)))
+	b.Body = Body(strings.TrimSpace(string(b.Body)))
+	b.Carbonation = Carbonation(strings.TrimSpace(string(b.Carbonation)))
+	b.Finish = Finish(strings.TrimSpace(string(b.Finish)))
 }
 
 // Allowlists de valores válidos para cada enum do domínio. O backend é a
@@ -160,7 +171,9 @@ func init() {
 func EnumValues() map[string][]string {
 	keys := func(m interface{ Keys() []string }) []string { return m.Keys() }
 	_ = keys
+	tasteValues := flavorValuesSlice()
 	return map[string][]string{
+		"taste":       tasteValues,
 		"flavor":      flavorValuesSlice(),
 		"aroma":       aromaValuesSlice(),
 		"color":       colorValuesSlice(),
