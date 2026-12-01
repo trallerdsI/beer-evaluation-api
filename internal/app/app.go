@@ -21,6 +21,9 @@ import (
 	beerHttp "github.com/trallerdsI/beer-evaluation-api/internal/beer/delivery/http"
 	beerRepository "github.com/trallerdsI/beer-evaluation-api/internal/beer/repository"
 	beerUsecasePkg "github.com/trallerdsI/beer-evaluation-api/internal/beer/usecase"
+	breweryHttp "github.com/trallerdsI/beer-evaluation-api/internal/brewery/delivery/http"
+	breweryRepository "github.com/trallerdsI/beer-evaluation-api/internal/brewery/repository"
+	breweryUsecasePkg "github.com/trallerdsI/beer-evaluation-api/internal/brewery/usecase"
 	monitoring "github.com/trallerdsI/beer-evaluation-api/internal/monitoring"
 	"github.com/trallerdsI/beer-evaluation-api/internal/places"
 	userHttp "github.com/trallerdsI/beer-evaluation-api/internal/user/delivery/http"
@@ -109,6 +112,7 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 	}
 
 	beerRepo := newBeerRepo(db)
+	breweryRepo := newBreweryRepo(db)
 	userRepo := newUserRepo(db)
 
 	moderator := newModerator()
@@ -141,6 +145,7 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 	}
 
 	beerUsecase := beerUsecasePkg.NewBeerUsecase(beerRepo, moderator, eventPub)
+	breweryUsecase := breweryUsecasePkg.NewBreweryUsecase(breweryRepo)
 	moderationRepo, err := beerRepository.NewPostgresModerationRepository(db)
 	if err != nil {
 		slog.Error("falha ao inicializar repositório de moderação", "err", err)
@@ -153,6 +158,7 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 	}
 
 	beerController := beerHttp.NewBeerController(beerUsecase, logger, eventPub)
+	breweryController := breweryHttp.NewBreweryController(breweryUsecase, logger)
 	userController := userHttp.NewUserController(userUsecase, logger)
 	monitoringController := monitoring.NewMonitoringController(beerRepo, userRepo, logger, db, dbErr, redisClient)
 	moderationController := beerHttp.NewModerationController(moderationUsecase, logger)
@@ -162,6 +168,10 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 	mux.HandleFunc("GET /api/v1/places/autocomplete", placesHandler.Autocomplete)
 	mux.HandleFunc("GET /api/v1/beers/enums", beerController.GetEnums)
 	mux.HandleFunc("GET /api/v1/beers", beerController.GetAllBeers)
+	mux.HandleFunc("GET /api/v1/breweries", breweryController.List)
+	mux.HandleFunc("POST /api/v1/breweries", middleware.RequireAdmin(breweryController.Create))
+	mux.HandleFunc("GET /api/v1/breweries/{id}", breweryController.GetByID)
+	mux.HandleFunc("PUT /api/v1/breweries/{id}", middleware.RequireAdmin(breweryController.Update))
 	mux.HandleFunc("POST /api/v1/beers", middleware.Auth(beerController.CreateBeer))
 	mux.HandleFunc("GET /api/v1/beers/{id}", beerController.GetBeerByID)
 	mux.HandleFunc("PUT /api/v1/beers/{id}", middleware.Auth(beerController.UpdateBeer))
@@ -226,6 +236,18 @@ func newBeerRepo(db *database.RetryableDB) beerRepository.BeerRepository {
 	repo, err := beerRepository.NewPostgresBeerRepository(db)
 	if err != nil {
 		slog.Error("repositório de cervejas indisponível; rotas de dados retornarão 503", "err", err)
+		return nil
+	}
+	return repo
+}
+
+func newBreweryRepo(db *database.RetryableDB) breweryRepository.BreweryRepository {
+	if db == nil {
+		return nil
+	}
+	repo, err := breweryRepository.NewPostgresBreweryRepository(db)
+	if err != nil {
+		slog.Error("brewery repository unavailable; brewery data routes will return 503", "err", err)
 		return nil
 	}
 	return repo

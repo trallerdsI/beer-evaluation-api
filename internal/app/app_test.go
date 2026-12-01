@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"log/slog"
+
+	"github.com/trallerdsI/beer-evaluation-api/pkg/auth"
 )
 
 func TestResolveDBConnStringPrefersExplicitEnvVars(t *testing.T) {
@@ -177,6 +179,8 @@ func TestBuildRouterWithDBErr_NilDB_Returns503ForDataRoutes(t *testing.T) {
 
 	dataEndpoints := []string{
 		"/api/v1/beers",
+		"/api/v1/breweries",
+		"/api/v1/breweries/550e8400-e29b-41d4-a716-446655440000",
 		"/api/v1/stats",
 	}
 	for _, ep := range dataEndpoints {
@@ -187,6 +191,37 @@ func TestBuildRouterWithDBErr_NilDB_Returns503ForDataRoutes(t *testing.T) {
 		if rr.Code != http.StatusServiceUnavailable {
 			t.Fatalf("%s: expected 503, got %d", ep, rr.Code)
 		}
+	}
+}
+
+func TestBreweryMutationRoutesRequireAdmin(t *testing.T) {
+	token, err := auth.GenerateToken("user-1", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := BuildRouterWithDBErr(nil, nil, testLogger(t))
+	for _, route := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/api/v1/breweries"},
+		{http.MethodPut, "/api/v1/breweries/550e8400-e29b-41d4-a716-446655440000"},
+	} {
+		t.Run(route.method, func(t *testing.T) {
+			unauthenticated := httptest.NewRecorder()
+			handler.ServeHTTP(unauthenticated, httptest.NewRequest(route.method, route.path, strings.NewReader(`{"name":"Brewery"}`)))
+			if unauthenticated.Code != http.StatusUnauthorized {
+				t.Fatalf("unauthenticated status = %d, want %d", unauthenticated.Code, http.StatusUnauthorized)
+			}
+
+			nonAdmin := httptest.NewRequest(route.method, route.path, strings.NewReader(`{"name":"Brewery"}`))
+			nonAdmin.Header.Set("Authorization", "Bearer "+token)
+			forbidden := httptest.NewRecorder()
+			handler.ServeHTTP(forbidden, nonAdmin)
+			if forbidden.Code != http.StatusForbidden {
+				t.Fatalf("non-admin status = %d, want %d", forbidden.Code, http.StatusForbidden)
+			}
+		})
 	}
 }
 

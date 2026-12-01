@@ -11,7 +11,11 @@ import (
 	"time"
 
 	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
+	breweryModel "github.com/trallerdsI/beer-evaluation-api/internal/brewery/model"
+	breweryRepository "github.com/trallerdsI/beer-evaluation-api/internal/brewery/repository"
+	breweryUsecase "github.com/trallerdsI/beer-evaluation-api/internal/brewery/usecase"
 	userModel "github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 	"github.com/trallerdsI/beer-evaluation-api/pkg/uuid"
 
 	"github.com/lib/pq"
@@ -88,6 +92,8 @@ func runMigrations(ctx context.Context, t *testing.T, db *sql.DB) {
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	);
+	CREATE UNIQUE INDEX IF NOT EXISTS breweries_name_normalized_key
+		ON breweries (LOWER(BTRIM(name)));
 
 	CREATE TABLE IF NOT EXISTS beers (
 		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -239,6 +245,51 @@ func TestIntegration_BeerRepository_CRUD_WithTestcontainers(t *testing.T) {
 
 	_, err = repo.GetByID(ctx, beer.ID)
 	require.Error(t, err)
+}
+
+func TestIntegration_BreweryRepository_CRUDAndSearch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+	db := setupPostgresContainer(ctx, t)
+	defer db.Close()
+
+	repo, err := breweryRepository.NewPostgresBreweryRepository(db)
+	require.NoError(t, err)
+	uc := breweryUsecase.NewBreweryUsecase(repo)
+	city := "Porto Alegre"
+	brewery := &breweryModel.Brewery{Name: "  Hops & Haze  ", City: &city}
+
+	require.NoError(t, uc.Create(ctx, brewery))
+	require.Equal(t, "Hops & Haze", brewery.Name)
+	require.True(t, brewery.IsActive)
+
+	got, err := uc.GetByID(ctx, brewery.ID)
+	require.NoError(t, err)
+	require.Equal(t, brewery.ID, got.ID)
+	require.Equal(t, "Hops & Haze", got.Name)
+
+	listed, total, err := uc.List(ctx, "porto", 1, 10)
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Len(t, listed, 1)
+	require.Equal(t, "Porto Alegre", *listed[0].City)
+
+	brewery.Name = "  Updated Hops  "
+	require.NoError(t, uc.Update(ctx, brewery.ID, brewery))
+	require.Equal(t, "Updated Hops", brewery.Name)
+
+	duplicate := &breweryModel.Brewery{Name: " updated hops "}
+	err = uc.Create(ctx, duplicate)
+	var appErr *appErrors.AppError
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, 409, appErr.Code)
+
+	err = uc.Update(ctx, "550e8400-e29b-41d4-a716-446655440099", &breweryModel.Brewery{Name: "Missing"})
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, 404, appErr.Code)
 }
 
 func TestIntegration_BeerRepository_CascadeDelete(t *testing.T) {

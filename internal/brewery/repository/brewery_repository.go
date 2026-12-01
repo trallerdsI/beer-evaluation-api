@@ -21,11 +21,14 @@ const nameUniqueConstraint = "breweries_name_normalized_key"
 
 type BreweryRepository interface {
 	Create(context.Context, *model.Brewery) error
+	List(context.Context, string, int, int) ([]model.Brewery, int, error)
 	GetByID(context.Context, string) (model.Brewery, error)
+	Update(context.Context, string, *model.Brewery) error
 }
 
 type querier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
 type PostgresBreweryRepository struct {
@@ -70,13 +73,93 @@ func (r *PostgresBreweryRepository) Create(ctx context.Context, brewery *model.B
 }
 
 func (r *PostgresBreweryRepository) GetByID(ctx context.Context, id string) (model.Brewery, error) {
-	var brewery model.Brewery
-	var description, website, city, state, imageURL sql.NullString
-	err := r.db.QueryRowContext(ctx, `
+	brewery, err := scanBrewery(r.db.QueryRowContext(ctx, `
 		SELECT id, name, description, website, city, state, image_url,
 		       is_active, created_at, updated_at
 		FROM breweries
-		WHERE id = $1`, id).Scan(
+		WHERE id = $1`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.Brewery{}, ErrNotFound
+	}
+	if err != nil {
+		return model.Brewery{}, fmt.Errorf("get brewery by id: %w", err)
+	}
+	return brewery, nil
+}
+
+func (r *PostgresBreweryRepository) List(ctx context.Context, search string, limit, offset int) ([]model.Brewery, int, error) {
+	const searchCondition = `($1 = '' OR name ILIKE '%' || $1 || '%' OR
+		COALESCE(description, '') ILIKE '%' || $1 || '%' OR
+		COALESCE(city, '') ILIKE '%' || $1 || '%' OR
+		COALESCE(state, '') ILIKE '%' || $1 || '%')`
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM breweries WHERE `+searchCondition, search).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count breweries: %w", err)
+	}
+
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, name, description, website, city, state, image_url,
+		       is_active, created_at, updated_at
+		FROM breweries
+		WHERE `+searchCondition+`
+		ORDER BY LOWER(name), id
+		LIMIT $2 OFFSET $3`, search, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list breweries: %w", err)
+	}
+	defer rows.Close()
+
+	breweries := make([]model.Brewery, 0)
+	for rows.Next() {
+		brewery, err := scanBrewery(rows)
+		if err != nil {
+			return nil, 0, fmt.Errorf("scan brewery: %w", err)
+		}
+		breweries = append(breweries, brewery)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate breweries: %w", err)
+	}
+	return breweries, total, nil
+}
+
+func (r *PostgresBreweryRepository) Update(ctx context.Context, id string, brewery *model.Brewery) error {
+	err := r.db.QueryRowContext(ctx, `
+		UPDATE breweries
+		SET name = $1, description = $2, website = $3, city = $4, state = $5, image_url = $6
+		WHERE id = $7
+		RETURNING is_active, created_at, updated_at`,
+		brewery.Name,
+		optionalString(brewery.Description),
+		optionalString(brewery.Website),
+		optionalString(brewery.City),
+		optionalString(brewery.State),
+		optionalString(brewery.ImageURL),
+		id,
+	).Scan(&brewery.IsActive, &brewery.CreatedAt, &brewery.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		var pgErr *pq.Error
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.Constraint == nameUniqueConstraint {
+			return fmt.Errorf("%w: %w", ErrDuplicateName, err)
+		}
+		return fmt.Errorf("update brewery: %w", err)
+	}
+	brewery.ID = id
+	return nil
+}
+
+type rowScanner interface {
+	Scan(...any) error
+}
+
+func scanBrewery(row rowScanner) (model.Brewery, error) {
+	var brewery model.Brewery
+	var description, website, city, state, imageURL sql.NullString
+	err := row.Scan(
 		&brewery.ID,
 		&brewery.Name,
 		&description,
@@ -88,11 +171,8 @@ func (r *PostgresBreweryRepository) GetByID(ctx context.Context, id string) (mod
 		&brewery.CreatedAt,
 		&brewery.UpdatedAt,
 	)
-	if errors.Is(err, sql.ErrNoRows) {
-		return model.Brewery{}, ErrNotFound
-	}
 	if err != nil {
-		return model.Brewery{}, fmt.Errorf("get brewery by id: %w", err)
+		return model.Brewery{}, err
 	}
 	brewery.Description = nullableString(description)
 	brewery.Website = nullableString(website)
