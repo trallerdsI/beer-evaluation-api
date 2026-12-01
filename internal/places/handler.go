@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	apierrors "beer-review-app/pkg/errors"
-	"beer-review-app/pkg/response"
+	apierrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/response"
 )
 
 const (

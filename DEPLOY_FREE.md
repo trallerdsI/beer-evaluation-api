@@ -22,10 +22,10 @@ Stack: **Render** (API) + **Neon.tech** (Postgres) + **Upstash** (Redis)
 
 1. Crie conta em https://render.com
 2. **New +** → **Web Service**
-3. Conecte o repositório `trallerdsI/beer-avaliation-api` ou selecione **Deploy from Docker image**
+3. Conecte o repositório `trallerdsI/beer-evaluation-api` ou selecione **Deploy from Docker image**
 4. Se for imagem Docker:
    - Registry: `GitHub`
-   - Repository: `trallerdsI/beer-avaliation-api`
+   - Repository: `trallerdsI/beer-evaluation-api`
    - Tag: `v1.0.1`
 5. Configure as variáveis de ambiente:
    ```
@@ -53,6 +53,9 @@ curl -i https://beer-avaliation-api.onrender.com/metrics
 
 ## Observações
 
+- O repositório conectado agora é `trallerdsI/beer-evaluation-api`. O domínio
+  Render existente continua `beer-avaliation-api.onrender.com` até o serviço
+  ser renomeado no painel do Render.
 - O plano free do Render entra em hibernação após 15 min sem tráfego (cold start ~30s)
 - O Neon pode pausar após 7 dias sem atividade (basta acessar o painel para reativar)
 - Para evitar o cold start, configure um cron job externo que faça ping em `/api/v1/health` a cada 10 minutos

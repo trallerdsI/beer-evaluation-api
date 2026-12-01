@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"beer-review-app/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 )
 
 // GetMemberSince devolve a data de criação da conta do utilizador.

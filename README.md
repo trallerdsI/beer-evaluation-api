@@ -1,4 +1,4 @@
-# Beer Review Application
+# Beer Evaluation API
 
 A modern, scalable REST API for managing beer reviews and ratings built with Go.
 
@@ -22,7 +22,7 @@ A modern, scalable REST API for managing beer reviews and ratings built with Go.
 The application follows clean architecture principles with the following layers:
 
 ```
-beer-review-app/
+github.com/trallerdsI/beer-evaluation-api/
 ├── cmd/
 │   └── server/          # Application entry point
 ├── internal/
@@ -209,7 +209,7 @@ A aplicação é empacotada como imagem Docker distroless (`gcr.io/distroless/st
 #### Build
 
 ```bash
-docker build -t beer-avaliation-api .
+docker build -t beer-evaluation-api .
 ```
 
 #### Run
@@ -218,7 +218,7 @@ docker build -t beer-avaliation-api .
 docker run -p 8082:8082 \
   -e DB_CONN_STRING="postgres://user:pass@host:5432/db?sslmode=require" \
   -e JWT_SECRET="your-secret" \
-  beer-avaliation-api
+  beer-evaluation-api
 ```
 
 #### Variáveis de ambiente

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"beer-review-app/internal/beer/model"
-	"beer-review-app/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 
 	"github.com/stretchr/testify/mock"
 )

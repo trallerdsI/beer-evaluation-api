@@ -82,7 +82,10 @@ fly scale count 2
 
 ## Notas
 
+- O repositório/GHCR agora usa `beer-evaluation-api`; o app Fly existente
+  ainda usa o slug e domínio `beer-avaliation-api`. `fly.toml` mantém esse alvo
+  para não criar ou interromper um app sem migrar secrets e tráfego.
 - A imagem é publicada automaticamente no GHCR via tag `v*`
 - O Fly.io usa a porta `8080` internamente (configurado em `fly.toml`)
 - SSL/HTTPS é gerenciado automaticamente pelo Fly.io
-- Para rollback: `fly deploy --image ghcr.io/trallerdsI/beer-avaliation-api:v1.0.0`
+- Para rollback: `fly deploy --image ghcr.io/trallerdsI/beer-evaluation-api:v1.0.0`

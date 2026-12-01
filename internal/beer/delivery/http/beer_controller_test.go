@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"beer-review-app/internal/beer/model"
-	"beer-review-app/internal/beer/usecase"
-	"beer-review-app/pkg/errors"
-	"beer-review-app/pkg/middleware"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/usecase"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
 
 	"github.com/stretchr/testify/mock"
 )

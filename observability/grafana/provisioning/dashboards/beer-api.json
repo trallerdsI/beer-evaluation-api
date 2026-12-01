@@ -217,7 +217,7 @@
       },
       {
         "title": "Explore Logs",
-        "url": "/explore?left=%5B%22now-15m%22,%22now%22,%22Loki%22,%7B%22query%22:%22%7Bapp%3D~%5C%22beer-avaliation-api.*%5C%22%7D%22%7D%5D",
+        "url": "/explore?left=%5B%22now-15m%22,%22now%22,%22Loki%22,%7B%22query%22:%22%7Bapp%3D~%5C%22beer-evaluation-api.*%5C%22%7D%22%7D%5D",
         "type": "link"
       }
     ]

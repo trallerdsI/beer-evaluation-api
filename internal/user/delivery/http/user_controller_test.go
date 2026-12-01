@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"beer-review-app/internal/user/model"
-	"beer-review-app/pkg/auth"
-	appErrors "beer-review-app/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/auth"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 
 	"github.com/stretchr/testify/mock"
 )

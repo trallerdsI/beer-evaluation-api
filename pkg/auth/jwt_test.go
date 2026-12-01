@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	appErrors "beer-review-app/pkg/errors"
 	"github.com/golang-jwt/jwt/v5"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 )
 
 func setupJWT(t *testing.T) {

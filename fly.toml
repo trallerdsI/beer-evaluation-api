@@ -2,7 +2,7 @@ app = "beer-avaliation-api"
 primary_region = "gru"
 
 [build]
-  image = "ghcr.io/trallerdsI/beer-avaliation-api:v1.0.0"
+  image = "ghcr.io/trallerdsI/beer-evaluation-api:v1.0.0"
 
 [env]
   PORT = "8080"

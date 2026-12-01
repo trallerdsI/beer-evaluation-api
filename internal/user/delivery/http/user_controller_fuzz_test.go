@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"beer-review-app/internal/user/model"
-	"beer-review-app/pkg/auth"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/auth"
 )
 
 type fuzzUserUsecase struct{}

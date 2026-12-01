@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"beer-review-app/internal/user/model"
-	"beer-review-app/pkg/auth"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/auth"
 )
 
 // newValidToken gera um JWT válido para os testes, recarregando o segredo HS256.

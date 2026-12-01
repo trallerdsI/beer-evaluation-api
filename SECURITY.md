@@ -23,6 +23,8 @@ nenhum código `openpgp` é importado ou executado.
 
 - **JWT secret obrigatória:** o boot falha se `JWT_SECRET` não estiver definida.
   Testes usam `TESTING=true`.
+- **Issuer JWT:** `beer-review-app` permanece por compatibilidade com tokens já
+  emitidos; a renomeação do projeto não invalida sessões existentes.
 - **Expiração:** access token com TTL de 1h e refresh token com TTL de 30 dias.
 - **RBAC:** roles `user` e `admin`, com endpoints administrativos protegidos por
   `RequireAdmin`.

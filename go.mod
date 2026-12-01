@@ -1,4 +1,4 @@
-module beer-review-app
+module github.com/trallerdsI/beer-evaluation-api
 
 go 1.27
 

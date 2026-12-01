@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"beer-review-app/pkg/metrics"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/metrics"
 )
 
 // MetricsMiddleware wraps an HTTP handler to collect metrics about each request,

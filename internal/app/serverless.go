@@ -9,9 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"beer-review-app/pkg/database"
-	"beer-review-app/pkg/errors"
-	"beer-review-app/pkg/response"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/database"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/response"
 )
 
 // ResolveDSN expõe resolveDBConnString (wrapper idempotente). É seguro

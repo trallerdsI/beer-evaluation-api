@@ -3,7 +3,7 @@ package controller
 import (
 	"time"
 
-	"beer-review-app/internal/beer/repository"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/repository"
 )
 
 // UserStatsResponse é o payload do endpoint /api/v1/users/me/stats.

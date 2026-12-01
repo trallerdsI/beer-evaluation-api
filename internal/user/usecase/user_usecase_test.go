@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"beer-review-app/internal/user/model"
-	"beer-review-app/internal/user/repository"
-	"beer-review-app/pkg/auth"
-	appErrors "beer-review-app/pkg/errors"
-	"beer-review-app/pkg/middleware"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/repository"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/auth"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"

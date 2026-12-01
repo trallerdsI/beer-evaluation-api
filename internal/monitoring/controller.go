@@ -6,12 +6,12 @@ import (
 	"net/http"
 	"time"
 
-	beerRepo "beer-review-app/internal/beer/repository"
-	userRepo "beer-review-app/internal/user/repository"
-	"beer-review-app/pkg/database"
-	"beer-review-app/pkg/errors"
-	"beer-review-app/pkg/middleware"
-	"beer-review-app/pkg/response"
+	beerRepo "github.com/trallerdsI/beer-evaluation-api/internal/beer/repository"
+	userRepo "github.com/trallerdsI/beer-evaluation-api/internal/user/repository"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/database"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/response"
 
 	"github.com/redis/go-redis/v9"
 )

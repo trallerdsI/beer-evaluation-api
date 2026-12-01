@@ -3,8 +3,8 @@
 package usecase
 
 import (
-	model "beer-review-app/internal/beer/model"
 	context "context"
+	model "github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
 
 	mock "github.com/stretchr/testify/mock"
 

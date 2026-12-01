@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"beer-review-app/internal/user/model"
-	"beer-review-app/pkg/uuid"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/uuid"
 
 	_ "github.com/lib/pq"
 )

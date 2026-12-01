@@ -6,7 +6,7 @@ rule_files:
   - "alerts.yml"
 
 scrape_configs:
-  - job_name: "beer-avaliation-api"
+  - job_name: "beer-evaluation-api"
     static_configs:
       - targets: ["app:8080"]
     metrics_path: /metrics

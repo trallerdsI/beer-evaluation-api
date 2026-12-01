@@ -10,7 +10,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/stretchr/testify/assert"
 
-	"beer-review-app/pkg/metrics"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/metrics"
 )
 
 func TestMetricsEndpoint_ExposesRequiredAlertMetrics(t *testing.T) {

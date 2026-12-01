@@ -8,8 +8,8 @@ import (
 	"reflect"
 	"time"
 
-	"beer-review-app/internal/user/model"
-	appErrors "beer-review-app/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 
 	_ "github.com/lib/pq"
 )

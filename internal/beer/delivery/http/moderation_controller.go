@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"strconv"
 
-	"beer-review-app/internal/beer/model"
-	"beer-review-app/internal/beer/usecase"
-	appErrors "beer-review-app/pkg/errors"
-	"beer-review-app/pkg/middleware"
-	"beer-review-app/pkg/response"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/usecase"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/response"
 )
 
 type ModerationController struct {

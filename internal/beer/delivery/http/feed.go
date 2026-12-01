@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"beer-review-app/pkg/response"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/response"
 )
 
 // HomeFeedItem é a projeção enxuta de uma cerveja para a tela inicial do app

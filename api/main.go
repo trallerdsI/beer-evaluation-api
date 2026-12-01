@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"beer-review-app/internal/app"
-	"beer-review-app/pkg/logging"
+	"github.com/trallerdsI/beer-evaluation-api/internal/app"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/logging"
 )
 
 // routerSlot segura o http.Handler ativo para a instância serverless.

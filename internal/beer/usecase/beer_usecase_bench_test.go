@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"beer-review-app/internal/beer/model"
-	"beer-review-app/internal/beer/repository"
-	"beer-review-app/pkg/moderation"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/repository"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/moderation"
 
 	"github.com/stretchr/testify/mock"
 )

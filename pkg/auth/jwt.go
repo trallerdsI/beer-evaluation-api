@@ -8,15 +8,16 @@ import (
 	"os"
 	"time"
 
-	appErrors "beer-review-app/pkg/errors"
-	"beer-review-app/pkg/uuid"
 	"github.com/golang-jwt/jwt/v5"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/uuid"
 )
 
 const (
 	accessTokenTTL  = 1 * time.Hour
 	refreshTokenTTL = 30 * 24 * time.Hour
-	issuerClaim     = "beer-review-app"
+	// Keep the pre-rename issuer so existing sessions remain verifiable.
+	issuerClaim = "beer-review-app"
 )
 
 var jwtSecret = loadJWTSecret()

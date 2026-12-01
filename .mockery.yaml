@@ -2,7 +2,7 @@ version: 2
 issue-845-fix: true
 
 packages:
-  beer-review-app/internal/beer/repository:
+  github.com/trallerdsI/beer-evaluation-api/internal/beer/repository:
     config:
       dir: .
       filename: "mock_{{.PackageName}}.go"
@@ -10,7 +10,7 @@ packages:
       inpackage: true
       all: true
       recursive: true
-  beer-review-app/internal/beer/usecase:
+  github.com/trallerdsI/beer-evaluation-api/internal/beer/usecase:
     config:
       dir: .
       filename: "mock_{{.PackageName}}.go"
@@ -18,7 +18,7 @@ packages:
       inpackage: true
       all: true
       recursive: true
-  beer-review-app/internal/user/repository:
+  github.com/trallerdsI/beer-evaluation-api/internal/user/repository:
     config:
       dir: .
       filename: "mock_{{.PackageName}}.go"
@@ -26,7 +26,7 @@ packages:
       inpackage: true
       all: true
       recursive: true
-  beer-review-app/internal/user/usecase:
+  github.com/trallerdsI/beer-evaluation-api/internal/user/usecase:
     config:
       dir: .
       filename: "mock_{{.PackageName}}.go"
@@ -34,7 +34,7 @@ packages:
       inpackage: true
       all: true
       recursive: true
-  beer-review-app/pkg/moderation:
+  github.com/trallerdsI/beer-evaluation-api/pkg/moderation:
     config:
       dir: .
       filename: "mock_{{.PackageName}}.go"
@@ -42,7 +42,7 @@ packages:
       inpackage: true
       all: true
       recursive: true
-  beer-review-app/pkg/storage:
+  github.com/trallerdsI/beer-evaluation-api/pkg/storage:
     config:
       dir: .
       filename: "mock_{{.PackageName}}.go"
@@ -50,7 +50,7 @@ packages:
       inpackage: true
       all: true
       recursive: true
-  beer-review-app/pkg/events:
+  github.com/trallerdsI/beer-evaluation-api/pkg/events:
     config:
       dir: .
       filename: "mock_{{.PackageName}}.go"

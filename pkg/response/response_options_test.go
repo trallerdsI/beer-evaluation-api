@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"beer-review-app/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 )
 
 // TestSendProblemRFC7807 valida o envelope RFC 7807: Content-Type

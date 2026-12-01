@@ -10,9 +10,9 @@ import (
 	"reflect"
 	"strings"
 
-	"beer-review-app/internal/beer/model"
-	"beer-review-app/pkg/errors"
-	"beer-review-app/pkg/events"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/events"
 
 	_ "github.com/lib/pq"
 )

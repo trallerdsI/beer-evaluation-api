@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"beer-review-app/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 )
 
 // SendResponse escreve payload JSON com Content-Type apropriado.

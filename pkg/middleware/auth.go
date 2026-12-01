@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	"beer-review-app/pkg/auth"
-	"beer-review-app/pkg/errors"
-	"beer-review-app/pkg/response"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/auth"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/response"
 )
 
 type contextKey string

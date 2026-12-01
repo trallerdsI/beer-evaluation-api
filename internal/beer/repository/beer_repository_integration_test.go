@@ -9,7 +9,7 @@ import (
 	"os"
 	"testing"
 
-	"beer-review-app/internal/beer/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
 
 	_ "github.com/lib/pq"
 	"github.com/stretchr/testify/require"

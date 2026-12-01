@@ -88,9 +88,9 @@ for i in {1..30}; do
 done
 
 # Valida TraceQL básico (deve retornar algo)
-TRACEQL_RESULT=$(curl -s "$TEMPO_URL/api/search?q={resource.service.name=\"beer-avaliation-api\"}&limit=10" | grep -o '"traceID":"[^"]*"' | head -1 || true)
+TRACEQL_RESULT=$(curl -s "$TEMPO_URL/api/search?q={resource.service.name=\"beer-evaluation-api\"}&limit=10" | grep -o '"traceID":"[^"]*"' | head -1 || true)
 if [ -z "$TRACEQL_RESULT" ]; then
-  echo "AVISO: Nenhum trace encontrado para beer-avaliation-api (pode ser normal se sampling estiver baixo)."
+  echo "AVISO: Nenhum trace encontrado para beer-evaluation-api (pode ser normal se sampling estiver baixo)."
 else
   echo "Traces validados."
 fi

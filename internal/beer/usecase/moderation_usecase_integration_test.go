@@ -6,12 +6,12 @@ import (
 	"context"
 	"testing"
 
-	"beer-review-app/internal/beer/model"
-	"beer-review-app/internal/beer/repository"
-	usermodel "beer-review-app/internal/user/model"
-	appErrors "beer-review-app/pkg/errors"
-	"beer-review-app/pkg/middleware"
-	"beer-review-app/pkg/uuid"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/repository"
+	usermodel "github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/uuid"
 
 	_ "github.com/lib/pq"
 	"github.com/stretchr/testify/require"

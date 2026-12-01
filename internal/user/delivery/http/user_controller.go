@@ -6,12 +6,12 @@ import (
 	"log/slog"
 	"net/http"
 
-	"beer-review-app/internal/user/model"
-	"beer-review-app/internal/user/usecase"
-	appErrors "beer-review-app/pkg/errors"
-	"beer-review-app/pkg/middleware"
-	"beer-review-app/pkg/response"
-	"beer-review-app/pkg/validation"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/usecase"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/response"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/validation"
 
 	"github.com/go-playground/validator/v10"
 )

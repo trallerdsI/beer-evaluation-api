@@ -3,8 +3,8 @@
 package repository
 
 import (
-	model "beer-review-app/internal/user/model"
 	context "context"
+	model "github.com/trallerdsI/beer-evaluation-api/internal/user/model"
 
 	mock "github.com/stretchr/testify/mock"
 

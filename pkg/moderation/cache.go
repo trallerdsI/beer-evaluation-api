@@ -8,7 +8,7 @@ import (
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/redis/go-redis/v9"
 
-	"beer-review-app/pkg/metrics"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/metrics"
 )
 
 // ModerationCache defines the interface for caching moderation results.

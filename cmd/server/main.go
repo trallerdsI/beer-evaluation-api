@@ -15,12 +15,12 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"beer-review-app/internal/app"
-	"beer-review-app/internal/boot"
-	"beer-review-app/pkg/database"
-	"beer-review-app/pkg/logging"
-	"beer-review-app/pkg/metrics"
-	"beer-review-app/pkg/telemetry"
+	"github.com/trallerdsI/beer-evaluation-api/internal/app"
+	"github.com/trallerdsI/beer-evaluation-api/internal/boot"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/database"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/logging"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/metrics"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/telemetry"
 )
 
 var Version string
@@ -57,7 +57,7 @@ func main() {
 
 	var tracerProvider *sdktrace.TracerProvider
 	if os.Getenv("OTEL_TRACES_EXPORTER") != "none" {
-		tp, err := telemetry.InitTracerProvider("beer-avaliation-api")
+		tp, err := telemetry.InitTracerProvider("beer-evaluation-api")
 		if err != nil {
 			slog.Warn("failed to init OpenTelemetry tracer", "err", err)
 		} else {
@@ -67,7 +67,7 @@ func main() {
 
 	handler := router
 	if tracerProvider != nil {
-		handler = otelhttp.NewHandler(router, "beer-avaliation-api",
+		handler = otelhttp.NewHandler(router, "beer-evaluation-api",
 			otelhttp.WithPropagators(otel.GetTextMapPropagator()),
 		)
 	}

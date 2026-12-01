@@ -11,8 +11,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"beer-review-app/pkg/errors"
-	"beer-review-app/pkg/response"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/response"
 )
 
 const (
@@ -35,11 +35,11 @@ func init() {
 }
 
 type rateLimiter struct {
-	mu           sync.Mutex
-	hits         map[string][]time.Time
-	limit        int
-	window       time.Duration
-	lastCleanup  time.Time
+	mu          sync.Mutex
+	hits        map[string][]time.Time
+	limit       int
+	window      time.Duration
+	lastCleanup time.Time
 }
 
 func newRateLimiter() *rateLimiter {

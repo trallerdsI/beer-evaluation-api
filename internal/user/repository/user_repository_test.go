@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"beer-review-app/internal/user/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
 )
 
 func TestInMemoryUserRepository(t *testing.T) {

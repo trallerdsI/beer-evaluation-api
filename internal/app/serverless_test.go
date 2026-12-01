@@ -4,7 +4,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"beer-review-app/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 )
 
 // TestNeedsDB valida o roteamento estático vs dados. Readiness precisa

@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"beer-review-app/internal/beer/model"
-	"beer-review-app/internal/beer/repository"
-	usermodel "beer-review-app/internal/user/model"
-	userRepository "beer-review-app/internal/user/repository"
-	"beer-review-app/pkg/errors"
-	"beer-review-app/pkg/middleware"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/beer/repository"
+	usermodel "github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	userRepository "github.com/trallerdsI/beer-evaluation-api/internal/user/repository"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
 )
 
 type fakeBeerRepo struct {

@@ -8,12 +8,12 @@ import (
 	"os"
 	"time"
 
-	"beer-review-app/internal/user/model"
-	"beer-review-app/internal/user/repository"
-	"beer-review-app/pkg/auth"
-	"beer-review-app/pkg/errors"
-	"beer-review-app/pkg/middleware"
-	"beer-review-app/pkg/uuid"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/repository"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/auth"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/uuid"
 
 	"golang.org/x/crypto/bcrypt"
 )

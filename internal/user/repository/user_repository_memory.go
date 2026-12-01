@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"beer-review-app/internal/user/model"
-	"beer-review-app/pkg/errors"
+	"github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 )
 
 type InMemoryUserRepository struct {
