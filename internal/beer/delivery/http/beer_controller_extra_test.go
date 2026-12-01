@@ -218,3 +218,64 @@ func TestSetPaginationLinks(t *testing.T) {
 		})
 	}
 }
+
+func TestGetAllBeers_PaginationAndCacheContract(t *testing.T) {
+	mockBeerUsecase = new(MockBeerUsecase)
+	mockBeerUsecase.On("GetPaginated", mock.Anything, 2, 2).
+		Return([]model.Beer{{ID: "beer-1", Name: "IPA"}}, 5, nil).Twice()
+	controller := NewBeerController(mockBeerUsecase, mockLogger, nil)
+
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/beers?page=2&pageSize=2", nil)
+	request.Host = "api.example.test"
+	response := httptest.NewRecorder()
+	controller.GetAllBeers(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body=%s)", response.Code, http.StatusOK, response.Body.String())
+	}
+	if got := response.Header().Get("Content-Type"); got != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", got)
+	}
+	if got := response.Header().Get("Cache-Control"); got != "public, max-age=30, must-revalidate" {
+		t.Fatalf("Cache-Control = %q", got)
+	}
+	if response.Header().Get("ETag") == "" {
+		t.Fatal("missing ETag")
+	}
+	link := response.Header().Get("Link")
+	for _, relation := range []string{
+		`<https://api.example.test/api/v1/beers?page=3&pageSize=2>; rel="next"`,
+		`<https://api.example.test/api/v1/beers?page=3&pageSize=2>; rel="last"`,
+	} {
+		if !strings.Contains(link, relation) {
+			t.Errorf("Link = %q, want relation %q", link, relation)
+		}
+	}
+
+	var payload struct {
+		Beers    []model.Beer `json:"beers"`
+		Total    int          `json:"total"`
+		Page     int          `json:"page"`
+		PageSize int          `json:"pageSize"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode paginated beer response: %v", err)
+	}
+	if payload.Total != 5 || payload.Page != 2 || payload.PageSize != 2 || len(payload.Beers) != 1 {
+		t.Fatalf("unexpected pagination payload: %+v", payload)
+	}
+
+	conditionalRequest := httptest.NewRequest(http.MethodGet, "/api/v1/beers?page=2&pageSize=2", nil)
+	conditionalRequest.Host = request.Host
+	conditionalRequest.Header.Set("If-None-Match", response.Header().Get("ETag"))
+	notModified := httptest.NewRecorder()
+	controller.GetAllBeers(notModified, conditionalRequest)
+
+	if notModified.Code != http.StatusNotModified || notModified.Body.Len() != 0 {
+		t.Fatalf("conditional response = status %d, body %q; want empty 304", notModified.Code, notModified.Body.String())
+	}
+	if got := notModified.Header().Get("Cache-Control"); got != "public, max-age=0, must-revalidate" {
+		t.Fatalf("304 Cache-Control = %q", got)
+	}
+	mockBeerUsecase.AssertExpectations(t)
+}
