@@ -1,6 +1,7 @@
 package moderation
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -111,7 +112,7 @@ func (m *OpenAIModerator) IsContentAllowed(ctx context.Context, text string) (bo
 		return true, fmt.Errorf("failed to marshal moderation request: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.baseURL+"/moderations", strings.NewReader(string(body)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.baseURL+"/moderations", bytes.NewReader(body))
 	if err != nil {
 		ModerationRequestsTotal.WithLabelValues("failed").Inc()
 		return true, fmt.Errorf("failed to create moderation request: %w", err)

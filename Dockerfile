@@ -1,5 +1,5 @@
 # Build stage otimizado com cache de módulos via BuildKit
-FROM golang:1.26.6-bookworm AS builder
+FROM golang:1.27.4-bookworm AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git ca-certificates \
