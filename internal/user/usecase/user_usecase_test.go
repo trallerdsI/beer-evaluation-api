@@ -356,6 +356,18 @@ func TestUserAccessRejectsOtherUser(t *testing.T) {
 	repo.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
 }
 
+func TestAdminCanAccessOtherUserProfile(t *testing.T) {
+	repo := new(mockUserRepo)
+	uc := newUserUsecase(repo)
+	ctx := middleware.WithUserID(context.Background(), "admin-1", model.RoleAdmin)
+	repo.On("GetByID", ctx, "u2").Return(model.User{ID: "u2"}, nil).Once()
+
+	profile, err := uc.GetProfile(ctx, "u2")
+	assert.NoError(t, err)
+	assert.Equal(t, "u2", profile.ID)
+	repo.AssertExpectations(t)
+}
+
 func TestUserAccessRejectsOtherUserForMutationsAndPush(t *testing.T) {
 	ctx := middleware.WithUserID(context.Background(), "u1", "")
 	for _, test := range []struct {

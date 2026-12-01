@@ -152,12 +152,14 @@ Configure `GOOGLE_PLACES_API_KEY` on the backend after enabling Google Places AP
 
 | Operation | Access |
 | --- | --- |
-| Public catalog, brewery, feed, search, stats, health, and documentation reads | Public |
-| Registration, password login, OAuth login, and token refresh | Public; registration/login/OAuth are limited to 5 requests per IP per minute |
-| Create beer, add comment, like comment, submit report/deletion request | Authenticated; actor IDs come from the JWT |
-| Update beer | Beer creator or admin |
-| Delete beer/comment, list beer events/reports, manage moderation, mutate breweries, admin stats | Admin |
-| Read/update/delete user profile and manage push subscriptions/tokens | Target user or admin |
+| `GET /api/v1/beers`, `/beers/search`, `/beers/enums`, `/beers/{id}`, `/feed`, `/breweries`, `/breweries/{id}`, public stats, health, and docs | Public |
+| `POST /api/v1/users/register`, `/users/login`, `/users/oauth`, `/auth/refresh` | Public; registration/login/OAuth are limited to 5 requests per IP per minute |
+| `POST /api/v1/beers`, `/beers/{id}/comments`, `/beers/{id}/comments/{commentId}/like`, `/beers/{id}/reports`, `/beers/{id}/deletion-requests` | Authenticated; creator/reporter IDs come from the JWT, not request data |
+| `PUT /api/v1/beers/{id}` | Beer creator or admin; creator is checked against the stored beer |
+| `DELETE /api/v1/beers/{id}`, `DELETE /beers/{id}/comments/{commentId}`, `GET /beers/{id}/events`, `GET /beers/{id}/reports` | Admin |
+| `GET/PATCH /api/v1/admin/reports[/{id}]`, `GET/PATCH /admin/deletion-requests[/{id}]`, `GET /admin/stats`, `POST/PUT /breweries[/{id}]` | Admin |
+| `GET/PUT/DELETE /api/v1/users/{id}`, `/users/{id}/push/**` | Target user or admin; a non-admin's JWT subject must match `{id}` |
+| `GET /api/v1/users/me/stats` | Authenticated; statistics are scoped to the JWT subject |
 
 All API write methods also share a 10-request-per-IP-per-minute limit. Beer reports
 have an additional 5-request-per-authenticated-user-per-minute limit. The report

@@ -194,63 +194,71 @@ func TestBuildRouterWithDBErr_NilDB_Returns503ForDataRoutes(t *testing.T) {
 	}
 }
 
-func TestBreweryMutationRoutesRequireAdmin(t *testing.T) {
-	token, err := auth.GenerateToken("user-1", "user")
+func TestProtectedRoutesAuthorizationMatrix(t *testing.T) {
+	t.Setenv("RATE_LIMIT_DISABLED", "true")
+	userToken, err := auth.GenerateToken("user-1", "user")
 	if err != nil {
 		t.Fatal(err)
 	}
 	handler := BuildRouterWithDBErr(nil, nil, testLogger(t))
-	for _, route := range []struct {
-		method string
-		path   string
+	routes := []struct {
+		method    string
+		path      string
+		body      string
+		adminOnly bool
 	}{
-		{http.MethodPost, "/api/v1/breweries"},
-		{http.MethodPut, "/api/v1/breweries/550e8400-e29b-41d4-a716-446655440000"},
-	} {
-		t.Run(route.method, func(t *testing.T) {
-			unauthenticated := httptest.NewRecorder()
-			handler.ServeHTTP(unauthenticated, httptest.NewRequest(route.method, route.path, strings.NewReader(`{"name":"Brewery"}`)))
+		{http.MethodPost, "/api/v1/beers", `{}`, false},
+		{http.MethodPut, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000", `{}`, false},
+		{http.MethodDelete, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000", "", true},
+		{http.MethodGet, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/events", "", true},
+		{http.MethodPost, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/comments", `{}`, false},
+		{http.MethodDelete, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/comments/550e8400-e29b-41d4-a716-446655440001", "", true},
+		{http.MethodPost, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/comments/550e8400-e29b-41d4-a716-446655440001/like", `{}`, false},
+		{http.MethodPost, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/reports", `{}`, false},
+		{http.MethodPost, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/deletion-requests", `{}`, false},
+		{http.MethodGet, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/reports", "", true},
+		{http.MethodGet, "/api/v1/admin/reports", "", true},
+		{http.MethodPatch, "/api/v1/admin/reports/550e8400-e29b-41d4-a716-446655440001", `{}`, true},
+		{http.MethodGet, "/api/v1/admin/deletion-requests", "", true},
+		{http.MethodPatch, "/api/v1/admin/deletion-requests/550e8400-e29b-41d4-a716-446655440001", `{}`, true},
+		{http.MethodPost, "/api/v1/breweries", `{}`, true},
+		{http.MethodPut, "/api/v1/breweries/550e8400-e29b-41d4-a716-446655440000", `{}`, true},
+		{http.MethodGet, "/api/v1/admin/stats", "", true},
+		{http.MethodGet, "/api/v1/users/550e8400-e29b-41d4-a716-446655440000", "", false},
+		{http.MethodPut, "/api/v1/users/550e8400-e29b-41d4-a716-446655440000", `{}`, false},
+		{http.MethodDelete, "/api/v1/users/550e8400-e29b-41d4-a716-446655440000", "", false},
+		{http.MethodPost, "/api/v1/users/550e8400-e29b-41d4-a716-446655440000/push/subscribe", `{}`, false},
+		{http.MethodPost, "/api/v1/users/550e8400-e29b-41d4-a716-446655440000/push/unsubscribe", `{}`, false},
+		{http.MethodPost, "/api/v1/users/550e8400-e29b-41d4-a716-446655440000/push/fcm/register", `{}`, false},
+		{http.MethodPost, "/api/v1/users/550e8400-e29b-41d4-a716-446655440000/push/fcm/unregister", `{}`, false},
+		{http.MethodGet, "/api/v1/users/550e8400-e29b-41d4-a716-446655440000/push", "", false},
+		{http.MethodGet, "/api/v1/users/me/stats", "", false},
+	}
+	for _, route := range routes {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			request := func(token string) *httptest.ResponseRecorder {
+				req := httptest.NewRequest(route.method, route.path, strings.NewReader(route.body))
+				if route.body != "" {
+					req.Header.Set("Content-Type", "application/json")
+				}
+				if token != "" {
+					req.Header.Set("Authorization", "Bearer "+token)
+				}
+				response := httptest.NewRecorder()
+				handler.ServeHTTP(response, req)
+				return response
+			}
+
+			unauthenticated := request("")
 			if unauthenticated.Code != http.StatusUnauthorized {
 				t.Fatalf("unauthenticated status = %d, want %d", unauthenticated.Code, http.StatusUnauthorized)
 			}
 
-			nonAdmin := httptest.NewRequest(route.method, route.path, strings.NewReader(`{"name":"Brewery"}`))
-			nonAdmin.Header.Set("Authorization", "Bearer "+token)
-			forbidden := httptest.NewRecorder()
-			handler.ServeHTTP(forbidden, nonAdmin)
-			if forbidden.Code != http.StatusForbidden {
-				t.Fatalf("non-admin status = %d, want %d", forbidden.Code, http.StatusForbidden)
-			}
-		})
-	}
-}
-
-func TestSensitiveBeerModerationRoutesRequireAdmin(t *testing.T) {
-	token, err := auth.GenerateToken("user-1", "user")
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler := BuildRouterWithDBErr(nil, nil, testLogger(t))
-	for _, route := range []struct {
-		method string
-		path   string
-	}{
-		{http.MethodGet, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/reports"},
-		{http.MethodDelete, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/comments/550e8400-e29b-41d4-a716-446655440001"},
-	} {
-		t.Run(route.method+route.path, func(t *testing.T) {
-			unauthenticated := httptest.NewRecorder()
-			handler.ServeHTTP(unauthenticated, httptest.NewRequest(route.method, route.path, nil))
-			if unauthenticated.Code != http.StatusUnauthorized {
-				t.Fatalf("unauthenticated status = %d, want %d", unauthenticated.Code, http.StatusUnauthorized)
-			}
-
-			nonAdmin := httptest.NewRequest(route.method, route.path, nil)
-			nonAdmin.Header.Set("Authorization", "Bearer "+token)
-			forbidden := httptest.NewRecorder()
-			handler.ServeHTTP(forbidden, nonAdmin)
-			if forbidden.Code != http.StatusForbidden {
-				t.Fatalf("non-admin status = %d, want %d (body=%s)", forbidden.Code, http.StatusForbidden, forbidden.Body.String())
+			if route.adminOnly {
+				forbidden := request(userToken)
+				if forbidden.Code != http.StatusForbidden {
+					t.Fatalf("non-admin status = %d, want %d (body=%s)", forbidden.Code, http.StatusForbidden, forbidden.Body.String())
+				}
 			}
 		})
 	}

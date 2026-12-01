@@ -107,6 +107,18 @@ func TestModerationActionsUseAuthenticatedActorID(t *testing.T) {
 	repo.AssertExpectations(t)
 }
 
+func TestModerationResolutionRejectsForgedActorID(t *testing.T) {
+	repo := new(beerRepo.MockModerationRepository)
+	uc := NewModerationUsecase(repo, new(beerRepo.MockBeerRepository))
+	ctx := middleware.WithUserID(context.Background(), "admin-1", usermodel.RoleAdmin)
+
+	err := uc.ResolveReport(ctx, "report-1", string(model.ReportStatusResolved), "attacker")
+	assertForbidden(t, err)
+	err = uc.ResolveDeletionRequest(ctx, "request-1", string(model.DeletionStatusApproved), "attacker")
+	assertForbidden(t, err)
+	repo.AssertExpectations(t)
+}
+
 func TestRequestDeletion(t *testing.T) {
 	mockModerationRepo := new(beerRepo.MockModerationRepository)
 	mockBeerRepo := new(beerRepo.MockBeerRepository)
