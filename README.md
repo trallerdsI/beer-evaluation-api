@@ -10,7 +10,7 @@ A modern, scalable REST API for managing beer reviews and ratings built with Go.
 - 📊 Admin analytics (`/admin/stats`) and user personal stats (`/users/me/stats`)
 - 🔐 Authentication and authorization (JWT HS256 + OAuth2/OIDC RS256)
 - 📝 Swagger documentation
-- ⚡ Go 1.26 native `net/http` routing (no external router dependency)
+- ⚡ Go 1.27 native `net/http` routing (no external router dependency)
 - 🛡️ Rate limiting (429), CORS, gzip/brotli compression, request ID tracing
 - 🔔 Push subscriptions (Web Push / Push API)
 - 🔄 Event store com persistência PostgreSQL e cache Redis (TTL + fonte da verdade)
@@ -53,7 +53,7 @@ beer-review-app/
 
 ## Tech Stack
 
-- **Go 1.26.6** — `net/http` native routing (`log/slog`); **zero-dependency** where possible (UUIDv7 stdlib)
+- **Go 1.27** — `net/http` native routing (`log/slog`); **zero-dependency** where possible (UUIDv7 stdlib)
 - **PostgreSQL 16 (Supabase)** com `lib/pq`
 - **golang-jwt/v5** — HS256 session tokens + RS256 OIDC validation (exceção à regra Zero-Dependency)
 - **go-playground/validator/v10** — validação de domínio
@@ -170,6 +170,26 @@ govulncheck ./...
 # Benchmark (serverless: alocações importam)
 go test -bench=. -benchmem ./...
 ```
+
+### Performance notes
+
+- Fuzzy beer search uses the generated `name_desc_trgm` column so PostgreSQL
+  can use its existing `gin_trgm_ops` index. Validate plans with
+  `EXPLAIN (ANALYZE, BUFFERS)` against representative data before adding more
+  indexes.
+- Outbound Places and moderation calls reuse their `http.Client`. Go 1.27's
+  `net/http` handles bounded draining of closed HTTP/1 response bodies; do not
+  add custom drain goroutines.
+- The search benchmarks in `internal/beer/usecase` use a mock repository.
+  They measure Go-side work, not PostgreSQL latency or query plans. Use
+  `http_request_duration_seconds` and the SQL pool wait metrics to identify
+  production bottlenecks before changing pagination, stats queries, or pool
+  limits.
+- No `default.pgo` is committed and pprof endpoints are not exposed by the
+  server. Evaluate PGO only with a representative CPU profile collected in a
+  protected environment; do not use synthetic/mock benchmarks as a production
+  profile. Go 1.27 provides goroutine-leak profiling, but this service does not
+  expose pprof endpoints publicly.
 
 ## CI/CD
 

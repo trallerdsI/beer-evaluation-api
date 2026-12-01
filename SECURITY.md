@@ -35,7 +35,9 @@ nenhum código `openpgp` é importado ou executado.
 - **Connection pool:** `SetMaxOpenConns(10)`, `SetMaxIdleConns(5)` e
   `SetConnMaxLifetime(5m)`.
 - **Busca fuzzy:** operador `%`, índice GIN `gin_trgm_ops` e `SET LOCAL` para
-  evitar vazamento de estado de sessão.
+  evitar vazamento de estado de sessão. A consulta usa a coluna gerada
+  `name_desc_trgm` indexada; validar planos com dados representativos antes
+  de adicionar índices.
 - **RLS:** políticas de acesso protegem tabelas quando o banco é acessado fora
   da API.
 
@@ -66,3 +68,14 @@ nenhum código `openpgp` é importado ou executado.
 - `go vet ./...`
 - `TESTING=true go test -race ./...`
 - Testes de contrato, integração e validação dos endpoints críticos.
+
+### Diagnóstico de performance
+
+- A aplicação usa Go 1.27 e não expõe handlers pprof. Não habilitar profiling
+  em listener público sem controles de acesso.
+- Usar métricas de latência HTTP e espera do pool PostgreSQL para escolher
+  endpoints a investigar. Confirmar hipóteses de banco com
+  `EXPLAIN (ANALYZE, BUFFERS)` em ambiente/dados representativos.
+- PGO, índices adicionais, keyset pagination e agregação/cache de estatísticas
+  ficam condicionados a perfis e planos reais; benchmarks mockados não são
+  evidência suficiente.
