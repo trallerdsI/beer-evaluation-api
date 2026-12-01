@@ -22,6 +22,7 @@ func TestEmbeddedMigrationsPresent(t *testing.T) {
 		"extend_media.sql",
 		"drop_legacy_comments_table.sql",
 		"016_create_breweries_table.sql",
+		"017_add_brewery_id_to_beers.sql",
 	}
 	for _, name := range want {
 		data, err := readMigrationSQL("migrations/" + name)

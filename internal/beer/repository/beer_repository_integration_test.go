@@ -79,6 +79,65 @@ func TestIntegration_BeerRepository_CRUD(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestIntegration_BeerRepository_BreweryRelationship(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+	db := startPostgresContainer(t)
+	defer db.Close()
+	require.NoError(t, applyMigrations(db))
+
+	breweryID := "650e8400-e29b-41d4-a716-446655440000"
+	_, err := db.ExecContext(ctx, `INSERT INTO breweries (id, name) VALUES ($1, $2)`, breweryID, "Test Brewery")
+	require.NoError(t, err)
+
+	repo, err := NewPostgresBeerRepository(db)
+	require.NoError(t, err)
+	beer := model.Beer{
+		ID:        "550e8400-e29b-41d4-a716-446655440010",
+		Name:      "Brewery IPA",
+		CreatedBy: "user-1",
+		CreatedAt: "2024-01-01T00:00:00Z",
+		BreweryID: &breweryID,
+	}
+	require.NoError(t, repo.Create(ctx, &beer))
+
+	got, err := repo.GetByID(ctx, beer.ID)
+	require.NoError(t, err)
+	require.Equal(t, &breweryID, got.BreweryID)
+
+	all, err := repo.GetAll(ctx)
+	require.NoError(t, err)
+	require.Equal(t, &breweryID, all[0].BreweryID)
+	page, _, err := repo.GetPaginated(ctx, 1, 10)
+	require.NoError(t, err)
+	require.Equal(t, &breweryID, page[0].BreweryID)
+	results, _, _, err := repo.SearchBeers(ctx, model.BeerFilters{Query: "Brewery IPA", Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	require.Equal(t, &breweryID, results[0].BreweryID)
+
+	_, err = db.ExecContext(ctx, `DELETE FROM breweries WHERE id = $1`, breweryID)
+	require.Error(t, err)
+
+	beer.BreweryID = nil
+	require.NoError(t, repo.Update(ctx, beer.ID, beer))
+	got, err = repo.GetByID(ctx, beer.ID)
+	require.NoError(t, err)
+	require.Nil(t, got.BreweryID)
+
+	missingID := "750e8400-e29b-41d4-a716-446655440000"
+	invalidBeer := model.Beer{
+		ID:        "550e8400-e29b-41d4-a716-446655440011",
+		Name:      "Missing Brewery Beer",
+		CreatedAt: "2024-01-01T00:00:00Z",
+		BreweryID: &missingID,
+	}
+	require.ErrorIs(t, repo.Create(ctx, &invalidBeer), ErrInvalidBreweryID)
+}
+
 func TestIntegration_BeerRepository_SearchAndStats(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -160,6 +219,8 @@ func applyMigrations(db *sql.DB) error {
 		"add_beer_reports.sql",
 		"add_beer_deletion_requests.sql",
 		"add_moderation_rls.sql",
+		"016_create_breweries_table.sql",
+		"017_add_brewery_id_to_beers.sql",
 		"add_beer_fts.sql",
 	}
 	for _, name := range order {

@@ -98,6 +98,7 @@ type Comment struct {
 // completo ou recebe 400.
 type Beer struct {
 	ID               string      `json:"id"`
+	BreweryID        *string     `json:"breweryId,omitempty" validate:"omitempty,uuid"`
 	Name             string      `json:"name" validate:"required,min=3,max=100"`
 	Style            string      `json:"style" validate:"omitempty"`
 	Description      string      `json:"description" validate:"max=500"`

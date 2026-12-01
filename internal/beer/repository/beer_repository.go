@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -14,8 +15,12 @@ import (
 	"github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 	"github.com/trallerdsI/beer-evaluation-api/pkg/events"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 )
+
+var ErrInvalidBreweryID = stderrors.New("invalid brewery id")
+
+const breweryForeignKey = "beers_brewery_id_fkey"
 
 // BeerRepository defines the interface for beer storage.
 type BeerRepository interface {
@@ -105,11 +110,11 @@ func (r *PostgresBeerRepository) Create(ctx context.Context, beer *model.Beer) e
 	// created_at é definido no usecase (UTC) para ordenação cronológica.
 	_, err = r.db.ExecContext(ctx, `
    INSERT INTO beers (
-      id, name, style, description, image_url, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, purchase_location, purchase_map_url
-   ) VALUES ($1, $2, COALESCE($3, NULL), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
-		beer.ID, beer.Name, beer.Style, beer.Description, beer.ImageUrl, beer.Alcohol, beer.Taste, beer.Aroma, beer.Color, beer.Body, beer.Carbonation, beer.Finish, commentsJSON, beer.CreatedBy, beer.CreatedAt, beer.PurchaseLocation, beer.PurchaseMapURL)
+      id, name, style, description, image_url, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, purchase_location, purchase_map_url, brewery_id
+   ) VALUES ($1, $2, COALESCE($3, NULL), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+		beer.ID, beer.Name, beer.Style, beer.Description, beer.ImageUrl, beer.Alcohol, beer.Taste, beer.Aroma, beer.Color, beer.Body, beer.Carbonation, beer.Finish, commentsJSON, beer.CreatedBy, beer.CreatedAt, beer.PurchaseLocation, beer.PurchaseMapURL, beer.BreweryID)
 	if err != nil {
-		return err
+		return mapBreweryReferenceError(err)
 	}
 
 	return nil
@@ -119,6 +124,7 @@ func (r *PostgresBeerRepository) Create(ctx context.Context, beer *model.Beer) e
 func (r *PostgresBeerRepository) GetByID(ctx context.Context, id string) (model.Beer, error) {
 	var beer model.Beer
 	var commentsJSON, mediaJSON []byte
+	var breweryID sql.NullString
 	err := scanRow(ctx, r.db, `
         SELECT
             id,
@@ -139,7 +145,8 @@ func (r *PostgresBeerRepository) GetByID(ctx context.Context, id string) (model.
             updated_at,
             media,
             purchase_location,
-			purchase_map_url
+            purchase_map_url,
+            brewery_id
 			FROM beers WHERE id = $1 FOR UPDATE`, []any{id},
 		&beer.ID,
 		&beer.Name,
@@ -159,7 +166,8 @@ func (r *PostgresBeerRepository) GetByID(ctx context.Context, id string) (model.
 		&beer.UpdatedAt,
 		&mediaJSON,
 		&beer.PurchaseLocation,
-		&beer.PurchaseMapURL)
+		&beer.PurchaseMapURL,
+		&breweryID)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return model.Beer{}, errors.NewAppError(404, "beer not found", nil)
@@ -169,6 +177,7 @@ func (r *PostgresBeerRepository) GetByID(ctx context.Context, id string) (model.
 
 	beer.Comments = unmarshalComments(commentsJSON)
 	beer.Media = unmarshalMedia(mediaJSON)
+	beer.BreweryID = nullStringPtr(breweryID)
 	setRatingAggregates(&beer)
 	return beer, nil
 }
@@ -243,7 +252,8 @@ func (r *PostgresBeerRepository) GetPaginated(ctx context.Context, page, pageSiz
             updated_at,
             media,
             purchase_location,
-            purchase_map_url
+            purchase_map_url,
+            brewery_id
 		FROM beers ORDER BY created_at DESC NULLS LAST, id DESC LIMIT $1 OFFSET $2`, pageSize, offset)
 	if err != nil {
 		slog.Error("error querying beers", "err", err)
@@ -254,6 +264,7 @@ func (r *PostgresBeerRepository) GetPaginated(ctx context.Context, page, pageSiz
 	for rows.Next() {
 		var beer model.Beer
 		var commentsJSON, mediaJSON []byte
+		var breweryID sql.NullString
 		var description, imageURL, createdBy, createdAt, updatedAt, purchaseLocation, purchaseMapURL sql.NullString
 		if err := rows.Scan(
 			&beer.ID,
@@ -274,7 +285,8 @@ func (r *PostgresBeerRepository) GetPaginated(ctx context.Context, page, pageSiz
 			&updatedAt,
 			&mediaJSON,
 			&purchaseLocation,
-			&purchaseMapURL); err != nil {
+			&purchaseMapURL,
+			&breweryID); err != nil {
 			slog.Error("error scanning beer", "err", err)
 			return nil, 0, err
 		}
@@ -285,6 +297,7 @@ func (r *PostgresBeerRepository) GetPaginated(ctx context.Context, page, pageSiz
 		beer.UpdatedAt = updatedAt.String
 		beer.PurchaseLocation = nullStringPtr(purchaseLocation)
 		beer.PurchaseMapURL = nullStringPtr(purchaseMapURL)
+		beer.BreweryID = nullStringPtr(breweryID)
 		beer.Comments = unmarshalComments(commentsJSON)
 		setRatingAggregates(&beer)
 		beers = append(beers, beer)
@@ -325,10 +338,10 @@ func (r *PostgresBeerRepository) Update(ctx context.Context, id string, beer mod
 	}
 
 	result, err := r.db.ExecContext(ctx,
-		"UPDATE beers SET name=$1, style=$2, taste=$3, aroma=$4, color=$5, body=$6, carbonation=$7, alcohol=$8, finish=$9, comments=$10, media=$11, image_url=COALESCE(NULLIF($12, ''), image_url), purchase_location=$13, purchase_map_url=$14 WHERE id=$15",
-		beer.Name, beer.Style, beer.Taste, beer.Aroma, beer.Color, beer.Body, beer.Carbonation, beer.Alcohol, beer.Finish, commentsJSON, mediaJSON, beer.ImageUrl, beer.PurchaseLocation, beer.PurchaseMapURL, id)
+		"UPDATE beers SET name=$1, style=$2, taste=$3, aroma=$4, color=$5, body=$6, carbonation=$7, alcohol=$8, finish=$9, comments=$10, media=$11, image_url=COALESCE(NULLIF($12, ''), image_url), purchase_location=$13, purchase_map_url=$14, brewery_id=$15 WHERE id=$16",
+		beer.Name, beer.Style, beer.Taste, beer.Aroma, beer.Color, beer.Body, beer.Carbonation, beer.Alcohol, beer.Finish, commentsJSON, mediaJSON, beer.ImageUrl, beer.PurchaseLocation, beer.PurchaseMapURL, beer.BreweryID, id)
 	if err != nil {
-		return err
+		return mapBreweryReferenceError(err)
 	}
 
 	rowsAffected, err := result.RowsAffected()
@@ -339,6 +352,14 @@ func (r *PostgresBeerRepository) Update(ctx context.Context, id string, beer mod
 		return errors.NewAppError(404, "beer not found", nil)
 	}
 	return nil
+}
+
+func mapBreweryReferenceError(err error) error {
+	var pgErr *pq.Error
+	if stderrors.As(err, &pgErr) && pgErr.Code == "23503" && pgErr.Constraint == breweryForeignKey {
+		return fmt.Errorf("%w: %w", ErrInvalidBreweryID, err)
+	}
+	return err
 }
 
 // Delete removes a beer from the PostgreSQL database.
@@ -370,7 +391,7 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 	// FTS: busca textual com ranking
 	if filters.Query != "" {
 		qb.WriteString(fmt.Sprintf(`
-			SELECT id, name, style, description, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, updated_at, media, purchase_location, purchase_map_url,
+			SELECT id, name, style, description, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, updated_at, media, purchase_location, purchase_map_url, brewery_id,
 			       ts_rank_cd(search_vector, websearch_to_tsquery('portuguese', $%d)) AS rank
 			FROM beers
 			WHERE search_vector @@ websearch_to_tsquery('portuguese', $%d)
@@ -378,7 +399,7 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 		args = append(args, filters.Query)
 		argPosition++
 	} else {
-		qb.WriteString(`SELECT id, name, style, description, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, updated_at, media, purchase_location, purchase_map_url, 0.0 AS rank FROM beers WHERE 1=1`)
+		qb.WriteString(`SELECT id, name, style, description, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, updated_at, media, purchase_location, purchase_map_url, brewery_id, 0.0 AS rank FROM beers WHERE 1=1`)
 	}
 
 	cb.WriteString("SELECT COUNT(*) FROM beers WHERE 1=1")
@@ -431,7 +452,7 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 		argPosition = 1
 
 		qb.WriteString(`
-			SELECT id, name, style, description, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, updated_at, media, purchase_location, purchase_map_url,
+			SELECT id, name, style, description, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, updated_at, media, purchase_location, purchase_map_url, brewery_id,
 			       similarity(name_desc_trgm, $1) AS rank
 			FROM beers
 			WHERE name_desc_trgm % $1
@@ -474,12 +495,13 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 			var beer model.Beer
 			var commentsJSON, mediaJSON []byte
 			var createdBy, createdAt, updatedAt, purchaseLocation, purchaseMapURL sql.NullString
+			var breweryID sql.NullString
 			var rank sql.NullFloat64
 			err := rows.Scan(
 				&beer.ID, &beer.Name, &beer.Style, &beer.Description,
 				&beer.Alcohol, &beer.Taste, &beer.Aroma, &beer.Color,
 				&beer.Body, &beer.Carbonation, &beer.Finish,
-				&commentsJSON, &createdBy, &createdAt, &updatedAt, &mediaJSON, &purchaseLocation, &purchaseMapURL, &rank,
+				&commentsJSON, &createdBy, &createdAt, &updatedAt, &mediaJSON, &purchaseLocation, &purchaseMapURL, &breweryID, &rank,
 			)
 			if err != nil {
 				return nil, 0, fuzzyMatch, fmt.Errorf("failed to scan beer: %w", err)
@@ -489,6 +511,7 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 			beer.UpdatedAt = updatedAt.String
 			beer.PurchaseLocation = nullStringPtr(purchaseLocation)
 			beer.PurchaseMapURL = nullStringPtr(purchaseMapURL)
+			beer.BreweryID = nullStringPtr(breweryID)
 			beer.Comments = unmarshalComments(commentsJSON)
 			beer.Media = unmarshalMedia(mediaJSON)
 			setRatingAggregates(&beer)
@@ -519,12 +542,13 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 		var beer model.Beer
 		var commentsJSON, mediaJSON []byte
 		var createdBy, createdAt, updatedAt, purchaseLocation, purchaseMapURL sql.NullString
+		var breweryID sql.NullString
 		var rank sql.NullFloat64
 		err := rows.Scan(
 			&beer.ID, &beer.Name, &beer.Style, &beer.Description,
 			&beer.Alcohol, &beer.Taste, &beer.Aroma, &beer.Color,
 			&beer.Body, &beer.Carbonation, &beer.Finish,
-			&commentsJSON, &createdBy, &createdAt, &updatedAt, &mediaJSON, &purchaseLocation, &purchaseMapURL, &rank,
+			&commentsJSON, &createdBy, &createdAt, &updatedAt, &mediaJSON, &purchaseLocation, &purchaseMapURL, &breweryID, &rank,
 		)
 		if err != nil {
 			return nil, 0, fuzzyMatch, fmt.Errorf("failed to scan beer: %w", err)
@@ -534,6 +558,7 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 		beer.UpdatedAt = updatedAt.String
 		beer.PurchaseLocation = nullStringPtr(purchaseLocation)
 		beer.PurchaseMapURL = nullStringPtr(purchaseMapURL)
+		beer.BreweryID = nullStringPtr(breweryID)
 		beer.Comments = unmarshalComments(commentsJSON)
 		beer.Media = unmarshalMedia(mediaJSON)
 		setRatingAggregates(&beer)
@@ -550,7 +575,7 @@ func (r *PostgresBeerRepository) SearchBeers(ctx context.Context, filters model.
 // GetAll retrieves all beers from the PostgreSQL database.
 func (r *PostgresBeerRepository) GetAll(ctx context.Context) ([]model.Beer, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, name, style, description, image_url, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, updated_at, media, purchase_location, purchase_map_url
+		SELECT id, name, style, description, image_url, alcohol, taste, aroma, color, body, carbonation, finish, comments, created_by, created_at, updated_at, media, purchase_location, purchase_map_url, brewery_id
 		FROM beers
 	`)
 	if err != nil {
@@ -563,6 +588,7 @@ func (r *PostgresBeerRepository) GetAll(ctx context.Context) ([]model.Beer, erro
 		var beer model.Beer
 		var commentsJSON, mediaJSON []byte
 		var description, imageURL, createdBy, createdAt, updatedAt, purchaseLocation, purchaseMapURL sql.NullString
+		var breweryID sql.NullString
 		err := rows.Scan(
 			&beer.ID,
 			&beer.Name,
@@ -583,6 +609,7 @@ func (r *PostgresBeerRepository) GetAll(ctx context.Context) ([]model.Beer, erro
 			&mediaJSON,
 			&purchaseLocation,
 			&purchaseMapURL,
+			&breweryID,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan beer: %w", err)
@@ -594,6 +621,7 @@ func (r *PostgresBeerRepository) GetAll(ctx context.Context) ([]model.Beer, erro
 		beer.UpdatedAt = updatedAt.String
 		beer.PurchaseLocation = nullStringPtr(purchaseLocation)
 		beer.PurchaseMapURL = nullStringPtr(purchaseMapURL)
+		beer.BreweryID = nullStringPtr(breweryID)
 		beer.Comments = unmarshalComments(commentsJSON)
 		beer.Media = unmarshalMedia(mediaJSON)
 		setRatingAggregates(&beer)

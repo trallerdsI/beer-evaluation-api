@@ -89,6 +89,21 @@ func TestCreate(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
+func TestCreateInvalidBreweryReturnsBadRequest(t *testing.T) {
+	mockRepo := new(beerRepo.MockBeerRepository)
+	usecase := NewBeerUsecase(mockRepo, moderation.NewNoopModerator(), nil)
+	breweryID := "550e8400-e29b-41d4-a716-446655440000"
+	beer := model.Beer{ID: "1", Name: "Beer1", BreweryID: &breweryID}
+
+	mockRepo.On("SearchBeers", mock.Anything, mock.Anything).Return([]model.Beer{}, 0, false, nil)
+	mockRepo.On("Create", mock.Anything, &beer).Return(beerRepo.ErrInvalidBreweryID)
+
+	err := usecase.Create(context.Background(), &beer)
+	var appErr *appErrors.AppError
+	assert.ErrorAs(t, err, &appErr)
+	assert.Equal(t, http.StatusBadRequest, appErr.Code)
+}
+
 func TestCreatePublishesEvent(t *testing.T) {
 	mockRepo := new(beerRepo.MockBeerRepository)
 	eventStore := new(recordingEventStore)
@@ -138,6 +153,21 @@ func TestUpdate(t *testing.T) {
 
 	assert.NoError(t, err)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestUpdateInvalidBreweryReturnsBadRequest(t *testing.T) {
+	mockRepo := new(beerRepo.MockBeerRepository)
+	usecase := NewBeerUsecase(mockRepo, moderation.NewNoopModerator(), nil)
+	existing := model.Beer{ID: "1", Name: "Old Beer", CreatedBy: "user-1"}
+	beer := model.Beer{ID: "1", Name: "Updated Beer", CreatedBy: "user-1"}
+
+	mockRepo.On("GetByID", mock.Anything, "1").Return(existing, nil)
+	mockRepo.On("Update", mock.Anything, "1", beer).Return(beerRepo.ErrInvalidBreweryID)
+
+	err := usecase.Update(middleware.WithUserID(context.Background(), "user-1", ""), "1", beer)
+	var appErr *appErrors.AppError
+	assert.ErrorAs(t, err, &appErr)
+	assert.Equal(t, http.StatusBadRequest, appErr.Code)
 }
 
 // TestDelete tests the Delete method

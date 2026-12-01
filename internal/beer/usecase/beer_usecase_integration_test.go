@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/trallerdsI/beer-evaluation-api/internal/beer/model"
 	"github.com/trallerdsI/beer-evaluation-api/internal/beer/repository"
@@ -17,7 +16,6 @@ import (
 	"github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
 	"github.com/trallerdsI/beer-evaluation-api/pkg/moderation"
 
-	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
 
@@ -150,6 +148,8 @@ func applyMigrations(db *sql.DB) error {
 		"add_beer_reports.sql",
 		"add_beer_deletion_requests.sql",
 		"add_moderation_rls.sql",
+		"016_create_breweries_table.sql",
+		"017_add_brewery_id_to_beers.sql",
 	}
 	for _, name := range order {
 		data, err := os.ReadFile(migrationDir + "/" + name)

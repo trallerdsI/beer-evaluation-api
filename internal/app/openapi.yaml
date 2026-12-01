@@ -2004,6 +2004,10 @@ components:
         id:
           type: string
           format: uuid
+        breweryId:
+          type: string
+          format: uuid
+          nullable: true
         name:
           type: string
         style:
@@ -2066,6 +2070,10 @@ components:
           type: string
           minLength: 3
           maxLength: 100
+        breweryId:
+          type: string
+          format: uuid
+          nullable: true
         style:
           type: string
         description:
