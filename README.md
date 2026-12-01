@@ -21,7 +21,7 @@ A modern, scalable REST API for managing beer reviews and ratings built with Go.
 
 The application follows clean architecture principles with the following layers:
 
-```
+```text
 github.com/trallerdsI/beer-evaluation-api/
 ├── cmd/
 │   └── server/          # Application entry point
