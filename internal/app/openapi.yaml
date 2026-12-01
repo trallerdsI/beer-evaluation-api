@@ -97,12 +97,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
-        '503':
-          description: Service unavailable (database down)
+
+  /healthz:
+    get:
+      summary: Liveness probe
+      description: Returns 200 while the process is running.
+      security: []
+      responses:
+        '200':
+          description: Process is alive
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Problem'
+                $ref: '#/components/schemas/HealthResponse'
+
+  /readyz:
+    get:
+      summary: Readiness probe
+      description: Checks database and Redis connectivity before accepting traffic.
+      security: []
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Service is not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
 
   /api/v1/stats:
     get:
@@ -117,6 +143,12 @@ paths:
                 $ref: '#/components/schemas/StatsResponse'
         '503':
           description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Failed to retrieve statistics
           content:
             application/json:
               schema:
@@ -144,8 +176,234 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          description: Statistics unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '500':
           description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/admin/reports:
+    get:
+      summary: List moderation reports
+      parameters:
+        - in: query
+          name: beerId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: userId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [open, resolved, dismissed]
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Moderation reports
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BeerReportsResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Failed to list reports
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/admin/reports/{id}:
+    patch:
+      summary: Resolve or dismiss a moderation report
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [resolved, dismissed]
+      responses:
+        '200':
+          description: Report resolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Report not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/admin/deletion-requests:
+    get:
+      summary: List beer deletion requests
+      parameters:
+        - in: query
+          name: beerId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: userId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Beer deletion requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletionRequestsResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Failed to list deletion requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/admin/deletion-requests/{id}:
+    patch:
+      summary: Approve or reject a beer deletion request
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [approved, rejected]
+      responses:
+        '200':
+          description: Deletion request resolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Deletion request not found
           content:
             application/json:
               schema:
@@ -177,6 +435,7 @@ paths:
   /api/v1/beers:
     get:
       summary: List beers with pagination
+      security: []
       parameters:
         - in: query
           name: page
@@ -276,18 +535,14 @@ paths:
   /api/v1/beers/search:
     get:
       summary: Search beers by filters
+      security: []
       parameters:
         - in: query
           name: q
           schema:
             type: string
+            maxLength: 200
           description: Termo de busca em linguagem natural (FTS). Aspas para frases exatas, - para exclusão.
-        - in: query
-          name: fuzzy
-          schema:
-            type: boolean
-            default: true
-          description: Ativa fallback por similaridade (pg_trgm) quando FTS retornar zero resultados.
         - in: query
           name: style
           schema:
@@ -297,9 +552,17 @@ paths:
           schema:
             type: string
         - in: query
-          name: aroma
+          name: minAlcohol
           schema:
-            type: string
+            type: number
+            format: float
+            minimum: 0
+        - in: query
+          name: maxAlcohol
+          schema:
+            type: number
+            format: float
+            minimum: 0
         - in: query
           name: page
           schema:
@@ -311,7 +574,8 @@ paths:
           schema:
             type: integer
             minimum: 1
-            default: 20
+            maximum: 100
+            default: 10
       responses:
         '200':
           description: Search results
@@ -319,10 +583,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BeerListResponse'
+        '400':
+          description: Search query exceeds 200 characters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/feed:
+    get:
+      summary: Get the paginated home feed
+      security: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: pageSize
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Home feed
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+            Link:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomeFeedResponse'
+        '304':
+          description: Not Modified
+        '500':
+          description: Failed to load home feed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 
   /api/v1/beers/{id}:
     get:
       summary: Get a beer by ID
+      security: []
       parameters:
         - in: path
           name: id
@@ -396,6 +708,7 @@ paths:
                 $ref: '#/components/schemas/Problem'
     delete:
       summary: Delete a beer
+      description: Requires an administrator account.
       parameters:
         - in: path
           name: id
@@ -413,13 +726,201 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
-          description: Forbidden (not owner or admin)
+          description: Forbidden (not admin)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '404':
           description: Beer not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/beers/{id}/events:
+    get:
+      summary: List beer events
+      description: Requires an administrator account. The optional since value is a Unix timestamp in seconds.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: since
+          schema:
+            type: integer
+            format: int64
+          description: Return events at or after this Unix timestamp in seconds.
+      responses:
+        '200':
+          description: Beer events
+          headers:
+            ETag:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BeerEventsResponse'
+        '304':
+          description: Not Modified
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Failed to list events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/beers/{id}/reports:
+    post:
+      summary: Report a beer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeerReportInput'
+      responses:
+        '201':
+          description: Report created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid report payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: A report already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Failed to create report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    get:
+      summary: List reports for a beer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Reports for the beer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BeerReportsResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Failed to list reports
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+  /api/v1/beers/{id}/deletion-requests:
+    post:
+      summary: Request deletion of a beer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeerDeletionRequestInput'
+      responses:
+        '201':
+          description: Deletion request submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          description: Invalid deletion request payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: A deletion request already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Failed to submit deletion request
           content:
             application/json:
               schema:
@@ -442,20 +943,20 @@ paths:
             schema:
               $ref: '#/components/schemas/CommentInput'
       responses:
-        '201':
+        '200':
           description: Comment added
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Beer'
+                $ref: '#/components/schemas/CommentCreatedResponse'
         '400':
           description: Invalid comment payload
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
-        '403':
-          description: Forbidden (not owner/admin)
+        '401':
+          description: Unauthorized
           content:
             application/json:
               schema:
@@ -490,8 +991,24 @@ paths:
             type: string
             format: uuid
       responses:
-        '204':
+        '200':
           description: Comment deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Forbidden (not comment owner or admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '404':
           description: Comment or beer not found
           content:
@@ -521,7 +1038,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Beer'
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '404':
           description: Comment or beer not found
           content:
@@ -545,15 +1068,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/MessageResponse'
         '400':
-          description: Invalid registration payload
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '409':
-          description: Email already exists
+          description: Invalid registration payload or email already exists
           content:
             application/json:
               schema:
@@ -720,7 +1237,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/MessageResponse'
         '401':
           description: Unauthorized
           content:
@@ -749,8 +1266,12 @@ paths:
             type: string
             format: uuid
       responses:
-        '204':
+        '200':
           description: User account deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
         '401':
           description: Unauthorized
           content:
@@ -789,6 +1310,10 @@ paths:
       responses:
         '201':
           description: Push subscription created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
         '400':
           description: Invalid subscription payload
           content:
@@ -825,8 +1350,12 @@ paths:
                   type: string
                   format: uri
       responses:
-        '204':
+        '200':
           description: Push subscription removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
         '401':
           description: Unauthorized
           content:
@@ -861,6 +1390,10 @@ paths:
       responses:
         '201':
           description: FCM token registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
         '400':
           description: Invalid FCM token
           content:
@@ -906,6 +1439,10 @@ paths:
       responses:
         '200':
           description: FCM token unregistered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
         '400':
           description: Invalid FCM token
           content:
@@ -941,9 +1478,13 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PushSubscription'
+                type: object
+                required: [subscriptions]
+                properties:
+                  subscriptions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PushSubscription'
         '401':
           description: Unauthorized
           content:
@@ -1058,7 +1599,6 @@ components:
       properties:
         status:
           type: string
-          enum: [healthy, degraded]
         version:
           type: string
         uptime:
@@ -1067,6 +1607,207 @@ components:
           type: object
           additionalProperties:
             type: string
+
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    CommentCreatedResponse:
+      type: object
+      required: [message, commentId]
+      properties:
+        message:
+          type: string
+        commentId:
+          type: string
+          format: uuid
+
+    HomeFeedResponse:
+      type: object
+      required: [featured, total, page, pageSize]
+      properties:
+        featured:
+          type: array
+          items:
+            $ref: '#/components/schemas/HomeFeedItem'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+
+    HomeFeedItem:
+      type: object
+      required: [id, name, style, imageUrl, commentCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        style:
+          type: string
+        imageUrl:
+          type: string
+          format: uri
+        alcohol:
+          type: number
+          format: float
+          nullable: true
+        commentCount:
+          type: integer
+
+    BeerEventsResponse:
+      type: object
+      required: [events, since]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeerEvent'
+        since:
+          type: integer
+          format: int64
+
+    BeerEvent:
+      type: object
+      required: [type, id, beerId, data, timestamp]
+      properties:
+        type:
+          type: string
+        id:
+          type: string
+        beerId:
+          type: string
+          format: uuid
+        data:
+          type: object
+          additionalProperties: true
+        timestamp:
+          type: string
+          format: date-time
+
+    BeerReport:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        beerId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [DUPLICATE, INAPPROPRIATE_CONTENT, INCORRECT_INFORMATION, OUT_OF_PRODUCTION, OTHER]
+        description:
+          type: string
+        status:
+          type: string
+          enum: [open, resolved, dismissed]
+        createdAt:
+          type: string
+          format: date-time
+        resolvedBy:
+          type: string
+          format: uuid
+          nullable: true
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    BeerReportInput:
+      type: object
+      required: [reason, description]
+      properties:
+        reason:
+          type: string
+          enum: [DUPLICATE, INAPPROPRIATE_CONTENT, INCORRECT_INFORMATION, OUT_OF_PRODUCTION, OTHER]
+        description:
+          type: string
+          minLength: 10
+          maxLength: 1000
+
+    BeerReportsResponse:
+      type: object
+      required: [reports, total, limit, offset]
+      properties:
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeerReport'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+
+    BeerDeletionRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        beerId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [DUPLICATE, INAPPROPRIATE_CONTENT, OUT_OF_PRODUCTION, OTHER]
+        details:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        createdAt:
+          type: string
+          format: date-time
+        reviewedBy:
+          type: string
+          format: uuid
+          nullable: true
+        reviewedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    BeerDeletionRequestInput:
+      type: object
+      required: [reason, details]
+      properties:
+        reason:
+          type: string
+          enum: [DUPLICATE, INAPPROPRIATE_CONTENT, OUT_OF_PRODUCTION, OTHER]
+        details:
+          type: string
+          minLength: 10
+          maxLength: 1000
+
+    DeletionRequestsResponse:
+      type: object
+      required: [deletionRequests, total, limit, offset]
+      properties:
+        deletionRequests:
+          type: array
+          items:
+            $ref: '#/components/schemas/BeerDeletionRequest'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
 
     MemoryStats:
       type: object
@@ -1256,15 +1997,6 @@ components:
         role:
           type: string
           enum: [user, admin]
-        provider:
-          type: string
-          enum: [local, google, apple]
-        external_sub:
-          type: string
-          nullable: true
-        updated_at:
-          type: string
-          format: date-time
 
     Beer:
       type: object
@@ -1328,15 +2060,7 @@ components:
 
     BeerInput:
       type: object
-      required:
-        - name
-        - style
-        - taste
-        - aroma
-        - color
-        - body
-        - carbonation
-        - finish
+      required: [name]
       properties:
         name:
           type: string
@@ -1354,7 +2078,7 @@ components:
           type: number
           format: float
           minimum: 0
-          maximum: 70
+          maximum: 100
         taste:
           type: string
         aroma:
@@ -1382,12 +2106,6 @@ components:
         id:
           type: string
           format: uuid
-        beer_id:
-          type: string
-          format: uuid
-        user_id:
-          type: string
-          format: uuid
         text:
           type: string
           maxLength: 2000
@@ -1401,8 +2119,6 @@ components:
           type: array
           items:
             type: string
-        positive:
-          type: boolean
         createdBy:
           type: string
           format: uuid
@@ -1431,8 +2147,6 @@ components:
           type: integer
           minimum: 1
           maximum: 5
-        positive:
-          type: boolean
         purchaseLocation:
           type: string
           maxLength: 255
@@ -1526,6 +2240,9 @@ components:
         updatedAt:
           type: string
           format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
 
     PushSubscriptionInput:
       type: object
@@ -1541,7 +2258,7 @@ components:
           type: string
         auth:
           type: string
-        user_agent:
+        userAgent:
           type: string
 
     UserRegisterInput:
