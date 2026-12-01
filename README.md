@@ -161,6 +161,20 @@ Configure `GOOGLE_PLACES_API_KEY` on the backend after enabling Google Places AP
 | `GET/PUT/DELETE /api/v1/users/{id}`, `/users/{id}/push/**` | Target user or admin; a non-admin's JWT subject must match `{id}` |
 | `GET /api/v1/users/me/stats` | Authenticated; statistics are scoped to the JWT subject |
 
+### Account Deletion Policy
+
+Account deletion runs as one database transaction. Beer catalog entries and their
+event history are retained with the deleted creator anonymized; the user's
+comments are removed and their likes are removed from remaining comments.
+Moderation records are retained for audit with the submitter/reviewer IDs and
+free-text description/details cleared. Push subscriptions, FCM registrations,
+and refresh tokens are deleted through account foreign-key cascades.
+
+Every authenticated request verifies that the JWT subject still exists, so
+access tokens stop working immediately after deletion. If the account store
+cannot be checked, protected requests fail with `503` rather than trusting a
+stale token.
+
 All API write methods also share a 10-request-per-IP-per-minute limit. Beer reports
 have an additional 5-request-per-authenticated-user-per-minute limit. The report
 limit is enforced by one router-scoped limiter, not recreated per request.

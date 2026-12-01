@@ -1510,6 +1510,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          description: Account storage unavailable or account status could not be verified
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
     put:
       summary: Update user profile
       parameters:
@@ -1550,8 +1556,20 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '503':
+          description: Account storage unavailable or account status could not be verified
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
     delete:
       summary: Delete user account
+      description: >
+        Deletes the account transactionally. Beer catalog entries and event
+        history are retained anonymously; comments and likes are removed.
+        Moderation records are retained with submitter/reviewer IDs and
+        free-text details cleared. Push subscriptions, FCM tokens, and refresh
+        tokens are deleted.
       parameters:
         - in: path
           name: id
@@ -1561,7 +1579,7 @@ paths:
             format: uuid
       responses:
         '200':
-          description: User account deleted
+          description: User account and associated private data deleted or anonymized
           content:
             application/json:
               schema:
@@ -1580,6 +1598,12 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '404':
           description: User not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Account storage unavailable or account status could not be verified
           content:
             application/problem+json:
               schema:
@@ -1792,6 +1816,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: >
+        Authenticated requests require an existing account for the JWT subject.
+        Account deletion invalidates access tokens immediately; if the account
+        store is unavailable, the request fails with 503.
 
   schemas:
     PlacesAutocompleteResponse:
@@ -1999,11 +2027,13 @@ components:
         userId:
           type: string
           format: uuid
+          description: Absent when the submitter has deleted their account
         reason:
           type: string
           enum: [DUPLICATE, INAPPROPRIATE_CONTENT, INCORRECT_INFORMATION, OUT_OF_PRODUCTION, OTHER]
         description:
           type: string
+          description: Empty after the submitter deletes their account
         status:
           type: string
           enum: [open, resolved, dismissed]
@@ -2058,11 +2088,13 @@ components:
         userId:
           type: string
           format: uuid
+          description: Absent when the submitter has deleted their account
         reason:
           type: string
           enum: [DUPLICATE, INAPPROPRIATE_CONTENT, OUT_OF_PRODUCTION, OTHER]
         details:
           type: string
+          description: Empty after the submitter deletes their account
         status:
           type: string
           enum: [pending, approved, rejected]
