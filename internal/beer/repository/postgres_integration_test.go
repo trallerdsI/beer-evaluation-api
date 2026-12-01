@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"math/rand"
+	"os"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	breweryRepository "github.com/trallerdsI/beer-evaluation-api/internal/brewery/repository"
 	breweryUsecase "github.com/trallerdsI/beer-evaluation-api/internal/brewery/usecase"
 	userModel "github.com/trallerdsI/beer-evaluation-api/internal/user/model"
+	userRepository "github.com/trallerdsI/beer-evaluation-api/internal/user/repository"
 	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 	"github.com/trallerdsI/beer-evaluation-api/pkg/uuid"
 
@@ -108,10 +110,18 @@ func runMigrations(ctx context.Context, t *testing.T, db *sql.DB) {
 		finish VARCHAR(50) NOT NULL,
 		comments JSONB DEFAULT '[]'::jsonb,
 		media JSONB DEFAULT '[]'::jsonb,
-		created_by UUID NOT NULL REFERENCES beerUsers(id) ON DELETE CASCADE,
+		created_by VARCHAR(255) NOT NULL DEFAULT '',
 		brewery_id UUID REFERENCES breweries(id) ON DELETE RESTRICT,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 		updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	);
+
+	CREATE TABLE IF NOT EXISTS beer_events (
+		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+		beer_id UUID NOT NULL REFERENCES beers(id) ON DELETE CASCADE,
+		type VARCHAR(50) NOT NULL,
+		data JSONB NOT NULL,
+		timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW()
 	);
 
 	CREATE TABLE IF NOT EXISTS comments (
@@ -122,6 +132,49 @@ func runMigrations(ctx context.Context, t *testing.T, db *sql.DB) {
 		rating INT CHECK (rating >= 1 AND rating <= 5),
 		positive BOOLEAN NOT NULL DEFAULT true,
 		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	);
+
+	CREATE TABLE IF NOT EXISTS push_subscriptions (
+		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+		user_id UUID NOT NULL REFERENCES beerUsers(id) ON DELETE CASCADE,
+		endpoint TEXT NOT NULL,
+		p256dh TEXT NOT NULL,
+		auth TEXT NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS fcm_tokens (
+		token_hash CHAR(64) PRIMARY KEY,
+		token TEXT NOT NULL,
+		user_id UUID NOT NULL REFERENCES beerUsers(id) ON DELETE CASCADE
+	);
+	CREATE TABLE IF NOT EXISTS refresh_tokens (
+		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+		user_id UUID NOT NULL REFERENCES beerUsers(id) ON DELETE CASCADE,
+		token_hash VARCHAR(255) NOT NULL UNIQUE,
+		expires_at TIMESTAMPTZ NOT NULL,
+		revoked BOOLEAN NOT NULL DEFAULT false,
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	);
+	CREATE TABLE IF NOT EXISTS beer_reports (
+		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+		beer_id UUID NOT NULL REFERENCES beers(id) ON DELETE CASCADE,
+		user_id UUID NOT NULL REFERENCES beerUsers(id),
+		reason TEXT NOT NULL,
+		description TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'open',
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		resolved_by UUID REFERENCES beerUsers(id),
+		resolved_at TIMESTAMPTZ
+	);
+	CREATE TABLE IF NOT EXISTS beer_deletion_requests (
+		id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+		beer_id UUID NOT NULL REFERENCES beers(id) ON DELETE CASCADE,
+		user_id UUID NOT NULL REFERENCES beerUsers(id),
+		reason TEXT NOT NULL,
+		details TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'pending',
+		created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+		reviewed_by UUID REFERENCES beerUsers(id),
+		reviewed_at TIMESTAMPTZ
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_beers_name ON beers(name);
@@ -146,6 +199,13 @@ func runMigrations(ctx context.Context, t *testing.T, db *sql.DB) {
 
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		t.Fatalf("falha ao executar migrações de teste: %v", err)
+	}
+	accountDeletionMigration, err := os.ReadFile("../../app/migrations/018_account_deletion_retention.sql")
+	if err != nil {
+		t.Fatalf("falha ao ler migração de exclusão de conta: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, string(accountDeletionMigration)); err != nil {
+		t.Fatalf("falha ao executar migração de exclusão de conta: %v", err)
 	}
 }
 
@@ -355,6 +415,146 @@ func TestIntegration_BeerRepository_CascadeDelete(t *testing.T) {
 	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM beerUsers WHERE id = $1", ownerID).Scan(&userCount)
 	require.NoError(t, err)
 	require.Equal(t, 0, userCount)
+}
+
+func TestIntegration_AccountDeletionAnonymizesAndCleansAssociatedData(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+	db := setupPostgresContainer(ctx, t)
+	defer db.Close()
+
+	beerRepo, err := NewPostgresBeerRepository(db)
+	require.NoError(t, err)
+	userRepo, err := userRepository.NewPostgresUserRepository(db)
+	require.NoError(t, err)
+	moderationRepo, err := NewPostgresModerationRepository(db)
+	require.NoError(t, err)
+
+	deletedUserID := createTestUser(ctx, t, db, "deleting-user", "deleting-user@test.com", "user")
+	otherUserID := createTestUser(ctx, t, db, "other-user", "other-user@test.com", "user")
+	newBeer := func(name, owner string, comments []model.Comment) model.Beer {
+		return model.Beer{
+			ID:          uuid.MustNewV7(),
+			Name:        name,
+			Style:       "IPA",
+			Taste:       model.FlavorBitter,
+			Aroma:       model.AromaCitrus,
+			Color:       model.ColorAmber,
+			Body:        model.BodyMedium,
+			Carbonation: model.CarbonationMedium,
+			Finish:      model.FinishDry,
+			CreatedBy:   owner,
+			CreatedAt:   time.Now().UTC().Format(time.RFC3339),
+			Comments:    comments,
+		}
+	}
+	ownedBeer := newBeer("Anonymous catalog beer", deletedUserID, []model.Comment{
+		{ID: "owned-comment", Text: "Private user text", Rating: 5, CreatedBy: deletedUserID},
+	})
+	otherBeer := newBeer("Community beer", otherUserID, []model.Comment{
+		{ID: "deleted-comment", Text: "Remove this text", Rating: 4, CreatedBy: deletedUserID},
+		{ID: "retained-comment", Text: "Keep this text", Rating: 5, Likes: 2, LikedBy: []string{"u:" + deletedUserID, "u:" + otherUserID}, CreatedBy: otherUserID},
+	})
+	require.NoError(t, beerRepo.Create(ctx, &ownedBeer))
+	require.NoError(t, beerRepo.Create(ctx, &otherBeer))
+
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO beer_events (beer_id, type, data)
+		VALUES ($1, 'beer.created', '{"name":"Anonymous catalog beer"}')`, ownedBeer.ID)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
+		VALUES ($1, 'https://push.example.com/deleted', 'key', 'auth')`, deletedUserID)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO fcm_tokens (token_hash, token, user_id)
+		VALUES ($1, 'deleted-fcm-token', $2)`, fmt.Sprintf("%064d", 1), deletedUserID)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+		VALUES ($1, 'deleted-refresh-token', $2)`, deletedUserID, time.Now().Add(time.Hour))
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO beer_reports (beer_id, user_id, reason, description, status)
+		VALUES
+			($1, $2, 'DUPLICATE', 'Private report details', 'open'),
+			($1, $3, 'OTHER', 'Retained report details', 'resolved')`,
+		otherBeer.ID, deletedUserID, otherUserID)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `
+		UPDATE beer_reports
+		SET resolved_by = $1, resolved_at = NOW()
+		WHERE beer_id = $2 AND user_id = $3`, deletedUserID, otherBeer.ID, otherUserID)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO beer_deletion_requests (beer_id, user_id, reason, details, status)
+		VALUES
+			($1, $2, 'DUPLICATE', 'Private deletion details', 'pending'),
+			($1, $3, 'OTHER', 'Retained deletion details', 'approved')`,
+		otherBeer.ID, deletedUserID, otherUserID)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `
+		UPDATE beer_deletion_requests
+		SET reviewed_by = $1, reviewed_at = NOW()
+		WHERE beer_id = $2 AND user_id = $3`, deletedUserID, otherBeer.ID, otherUserID)
+	require.NoError(t, err)
+
+	require.NoError(t, userRepo.Delete(ctx, deletedUserID))
+
+	retainedOwnedBeer, err := beerRepo.GetByID(ctx, ownedBeer.ID)
+	require.NoError(t, err)
+	require.Empty(t, retainedOwnedBeer.CreatedBy)
+	require.Empty(t, retainedOwnedBeer.Comments)
+	retainedOtherBeer, err := beerRepo.GetByID(ctx, otherBeer.ID)
+	require.NoError(t, err)
+	require.Len(t, retainedOtherBeer.Comments, 1)
+	require.Equal(t, "retained-comment", retainedOtherBeer.Comments[0].ID)
+	require.Equal(t, []string{"u:" + otherUserID}, retainedOtherBeer.Comments[0].LikedBy)
+	require.Equal(t, 1, retainedOtherBeer.Comments[0].Likes)
+
+	var eventCount, userCount int
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM beer_events WHERE beer_id = $1", ownedBeer.ID).Scan(&eventCount))
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM beerUsers WHERE id = $1", deletedUserID).Scan(&userCount))
+	require.Equal(t, 1, eventCount)
+	require.Equal(t, 0, userCount)
+	for _, table := range []string{"push_subscriptions", "fcm_tokens", "refresh_tokens"} {
+		var count int
+		require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE user_id = $1", deletedUserID).Scan(&count))
+		require.Zero(t, count, "account data remains in %s", table)
+	}
+
+	reports, reportTotal, err := moderationRepo.GetReportsByBeerID(ctx, otherBeer.ID, 10, 0)
+	require.NoError(t, err)
+	require.Equal(t, 2, reportTotal)
+	for _, report := range reports {
+		if report.Reason == model.ReportReasonDuplicate {
+			require.Empty(t, report.UserID)
+			require.Empty(t, report.Description)
+		}
+		if report.Reason == model.ReportReasonOther {
+			require.Equal(t, otherUserID, report.UserID)
+			require.Equal(t, "Retained report details", report.Description)
+			require.Nil(t, report.ResolvedBy)
+		}
+	}
+
+	requests, requestTotal, err := moderationRepo.GetDeletionRequests(ctx, model.DeletionRequestFilter{BeerID: otherBeer.ID, Limit: 10})
+	require.NoError(t, err)
+	require.Equal(t, 2, requestTotal)
+	for _, request := range requests {
+		if request.Reason == model.DeletionReasonDuplicate {
+			require.Empty(t, request.UserID)
+			require.Empty(t, request.Details)
+		}
+		if request.Reason == model.DeletionReasonOther {
+			require.Equal(t, otherUserID, request.UserID)
+			require.Equal(t, "Retained deletion details", request.Details)
+			require.Nil(t, request.ReviewedBy)
+		}
+	}
 }
 
 func TestIntegration_BeerRepository_DuplicateName_ReturnsError(t *testing.T) {

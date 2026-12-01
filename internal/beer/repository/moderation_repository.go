@@ -87,14 +87,18 @@ func (r *PostgresModerationRepository) GetReportsByBeerID(ctx context.Context, b
 	var reports []model.BeerReport
 	for rows.Next() {
 		var report model.BeerReport
+		var userID sql.NullString
 		var resolvedBy sql.NullString
 		var resolvedAt sql.NullTime
 		err := rows.Scan(
-			&report.ID, &report.BeerID, &report.UserID, &report.Reason, &report.Description, &report.Status,
+			&report.ID, &report.BeerID, &userID, &report.Reason, &report.Description, &report.Status,
 			&report.CreatedAt, &resolvedBy, &resolvedAt,
 		)
 		if err != nil {
 			return nil, 0, err
+		}
+		if userID.Valid {
+			report.UserID = userID.String
 		}
 		if resolvedBy.Valid {
 			v := resolvedBy.String
@@ -164,13 +168,17 @@ func (r *PostgresModerationRepository) GetReports(ctx context.Context, filter mo
 	var reports []model.BeerReport
 	for rows.Next() {
 		var report model.BeerReport
+		var userID sql.NullString
 		var resolvedBy sql.NullString
 		var resolvedAt sql.NullTime
 		if err := rows.Scan(
-			&report.ID, &report.BeerID, &report.UserID, &report.Reason, &report.Description, &report.Status,
+			&report.ID, &report.BeerID, &userID, &report.Reason, &report.Description, &report.Status,
 			&report.CreatedAt, &resolvedBy, &resolvedAt,
 		); err != nil {
 			return nil, 0, err
+		}
+		if userID.Valid {
+			report.UserID = userID.String
 		}
 		if resolvedBy.Valid {
 			v := resolvedBy.String
@@ -270,13 +278,17 @@ func (r *PostgresModerationRepository) GetDeletionRequests(ctx context.Context, 
 	var requests []model.BeerDeletionRequest
 	for rows.Next() {
 		var req model.BeerDeletionRequest
+		var userID sql.NullString
 		var reviewedBy sql.NullString
 		var reviewedAt sql.NullTime
 		if err := rows.Scan(
-			&req.ID, &req.BeerID, &req.UserID, &req.Reason, &req.Details, &req.Status,
+			&req.ID, &req.BeerID, &userID, &req.Reason, &req.Details, &req.Status,
 			&req.CreatedAt, &reviewedBy, &reviewedAt,
 		); err != nil {
 			return nil, 0, err
+		}
+		if userID.Valid {
+			req.UserID = userID.String
 		}
 		if reviewedBy.Valid {
 			v := reviewedBy.String

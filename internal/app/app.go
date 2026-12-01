@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	stderrors "errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -30,6 +31,7 @@ import (
 	userRepository "github.com/trallerdsI/beer-evaluation-api/internal/user/repository"
 	userUsecase "github.com/trallerdsI/beer-evaluation-api/internal/user/usecase"
 	"github.com/trallerdsI/beer-evaluation-api/pkg/database"
+	appErrors "github.com/trallerdsI/beer-evaluation-api/pkg/errors"
 	appMetrics "github.com/trallerdsI/beer-evaluation-api/pkg/metrics"
 	middleware "github.com/trallerdsI/beer-evaluation-api/pkg/middleware"
 	"github.com/trallerdsI/beer-evaluation-api/pkg/moderation"
@@ -104,6 +106,10 @@ func BuildRouter(db *database.RetryableDB, logger *slog.Logger) http.Handler {
 }
 
 func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Logger) http.Handler {
+	return buildRouterWithUserLookup(db, dbErr, logger, nil)
+}
+
+func buildRouterWithUserLookup(db *database.RetryableDB, dbErr error, logger *slog.Logger, lookupOverride middleware.UserLookup) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -156,6 +162,25 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 	if err := userUsecase.SeedAdmin(context.Background()); err != nil {
 		slog.Error("falha no seed de admin", "err", err)
 	}
+	userLookup := middleware.UserLookup(func(ctx context.Context, userID string) (bool, error) {
+		if userRepo == nil {
+			return false, appErrors.NewUnavailableError()
+		}
+		_, err := userRepo.GetByID(ctx, userID)
+		if stderrors.Is(err, userRepository.ErrUserNotFound) {
+			return false, nil
+		}
+		return err == nil, err
+	})
+	if lookupOverride != nil {
+		userLookup = lookupOverride
+	}
+	authenticated := func(next http.HandlerFunc) http.HandlerFunc {
+		return middleware.AuthWithUserLookup(next, userLookup)
+	}
+	adminOnly := func(next http.HandlerFunc) http.HandlerFunc {
+		return middleware.RequireAdminWithUserLookup(next, userLookup)
+	}
 
 	beerController := beerHttp.NewBeerController(beerUsecase, logger, eventPub)
 	breweryController := breweryHttp.NewBreweryController(breweryUsecase, logger)
@@ -169,43 +194,43 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 	mux.HandleFunc("GET /api/v1/beers/enums", beerController.GetEnums)
 	mux.HandleFunc("GET /api/v1/beers", beerController.GetAllBeers)
 	mux.HandleFunc("GET /api/v1/breweries", breweryController.List)
-	mux.HandleFunc("POST /api/v1/breweries", middleware.RequireAdmin(breweryController.Create))
+	mux.HandleFunc("POST /api/v1/breweries", adminOnly(breweryController.Create))
 	mux.HandleFunc("GET /api/v1/breweries/{id}", breweryController.GetByID)
-	mux.HandleFunc("PUT /api/v1/breweries/{id}", middleware.RequireAdmin(breweryController.Update))
-	mux.HandleFunc("POST /api/v1/beers", middleware.Auth(beerController.CreateBeer))
+	mux.HandleFunc("PUT /api/v1/breweries/{id}", adminOnly(breweryController.Update))
+	mux.HandleFunc("POST /api/v1/beers", authenticated(beerController.CreateBeer))
 	mux.HandleFunc("GET /api/v1/beers/{id}", beerController.GetBeerByID)
-	mux.HandleFunc("PUT /api/v1/beers/{id}", middleware.Auth(beerController.UpdateBeer))
-	mux.HandleFunc("DELETE /api/v1/beers/{id}", middleware.RequireAdmin(beerController.DeleteBeer))
+	mux.HandleFunc("PUT /api/v1/beers/{id}", authenticated(beerController.UpdateBeer))
+	mux.HandleFunc("DELETE /api/v1/beers/{id}", adminOnly(beerController.DeleteBeer))
 	mux.HandleFunc("GET /api/v1/beers/search", beerController.SearchBeers)
-	mux.HandleFunc("GET /api/v1/beers/{id}/events", middleware.RequireAdmin(beerController.ListBeerEvents))
-	mux.HandleFunc("POST /api/v1/beers/{id}/comments", middleware.Auth(beerController.AddComment))
-	mux.HandleFunc("DELETE /api/v1/beers/{id}/comments/{commentId}", middleware.RequireAdmin(beerController.DeleteComment))
-	mux.HandleFunc("POST /api/v1/beers/{id}/comments/{commentId}/like", middleware.Auth(beerController.LikeComment))
+	mux.HandleFunc("GET /api/v1/beers/{id}/events", adminOnly(beerController.ListBeerEvents))
+	mux.HandleFunc("POST /api/v1/beers/{id}/comments", authenticated(beerController.AddComment))
+	mux.HandleFunc("DELETE /api/v1/beers/{id}/comments/{commentId}", adminOnly(beerController.DeleteComment))
+	mux.HandleFunc("POST /api/v1/beers/{id}/comments/{commentId}/like", authenticated(beerController.LikeComment))
 	reportRateLimit := middleware.NewRateLimitMiddleware(5, time.Minute)
 	reportHandler := reportRateLimit(http.HandlerFunc(moderationController.ReportBeer))
-	mux.HandleFunc("POST /api/v1/beers/{id}/reports", middleware.Auth(reportHandler.ServeHTTP))
-	mux.HandleFunc("POST /api/v1/beers/{id}/deletion-requests", middleware.Auth(moderationController.RequestDeletion))
-	mux.HandleFunc("GET /api/v1/beers/{id}/reports", middleware.RequireAdmin(moderationController.GetBeerReports))
-	mux.HandleFunc("GET /api/v1/admin/reports", middleware.RequireAdmin(moderationController.GetReports))
-	mux.HandleFunc("PATCH /api/v1/admin/reports/{id}", middleware.RequireAdmin(moderationController.ResolveReport))
-	mux.HandleFunc("GET /api/v1/admin/deletion-requests", middleware.RequireAdmin(moderationController.GetDeletionRequests))
-	mux.HandleFunc("PATCH /api/v1/admin/deletion-requests/{id}", middleware.RequireAdmin(moderationController.ResolveDeletionRequest))
+	mux.HandleFunc("POST /api/v1/beers/{id}/reports", authenticated(reportHandler.ServeHTTP))
+	mux.HandleFunc("POST /api/v1/beers/{id}/deletion-requests", authenticated(moderationController.RequestDeletion))
+	mux.HandleFunc("GET /api/v1/beers/{id}/reports", adminOnly(moderationController.GetBeerReports))
+	mux.HandleFunc("GET /api/v1/admin/reports", adminOnly(moderationController.GetReports))
+	mux.HandleFunc("PATCH /api/v1/admin/reports/{id}", adminOnly(moderationController.ResolveReport))
+	mux.HandleFunc("GET /api/v1/admin/deletion-requests", adminOnly(moderationController.GetDeletionRequests))
+	mux.HandleFunc("PATCH /api/v1/admin/deletion-requests/{id}", adminOnly(moderationController.ResolveDeletionRequest))
 	mux.HandleFunc("GET /api/v1/feed", beerController.GetHomeFeed)
 	mux.Handle("POST /api/v1/users/register", middleware.NewRateLimitMiddleware(5, time.Minute)(http.HandlerFunc(userController.Register)))
 	mux.Handle("POST /api/v1/users/login", middleware.NewRateLimitMiddleware(5, time.Minute)(http.HandlerFunc(userController.Login)))
 	mux.Handle("POST /api/v1/users/oauth", middleware.NewRateLimitMiddleware(5, time.Minute)(http.HandlerFunc(userController.OAuth)))
 	mux.HandleFunc("POST /api/v1/auth/refresh", userController.Refresh)
-	mux.HandleFunc("GET /api/v1/users/{id}", middleware.Auth(userController.GetProfile))
-	mux.HandleFunc("PUT /api/v1/users/{id}", middleware.Auth(userController.UpdateProfile))
-	mux.HandleFunc("DELETE /api/v1/users/{id}", middleware.Auth(userController.DeleteAccount))
-	mux.HandleFunc("POST /api/v1/users/{id}/push/subscribe", middleware.Auth(userController.SubscribePush))
-	mux.HandleFunc("POST /api/v1/users/{id}/push/unsubscribe", middleware.Auth(userController.UnsubscribePush))
-	mux.HandleFunc("POST /api/v1/users/{id}/push/fcm/register", middleware.Auth(userController.RegisterFCMToken))
-	mux.HandleFunc("POST /api/v1/users/{id}/push/fcm/unregister", middleware.Auth(userController.UnregisterFCMToken))
-	mux.HandleFunc("GET /api/v1/users/{id}/push", middleware.Auth(userController.ListPushSubscriptions))
+	mux.HandleFunc("GET /api/v1/users/{id}", authenticated(userController.GetProfile))
+	mux.HandleFunc("PUT /api/v1/users/{id}", authenticated(userController.UpdateProfile))
+	mux.HandleFunc("DELETE /api/v1/users/{id}", authenticated(userController.DeleteAccount))
+	mux.HandleFunc("POST /api/v1/users/{id}/push/subscribe", authenticated(userController.SubscribePush))
+	mux.HandleFunc("POST /api/v1/users/{id}/push/unsubscribe", authenticated(userController.UnsubscribePush))
+	mux.HandleFunc("POST /api/v1/users/{id}/push/fcm/register", authenticated(userController.RegisterFCMToken))
+	mux.HandleFunc("POST /api/v1/users/{id}/push/fcm/unregister", authenticated(userController.UnregisterFCMToken))
+	mux.HandleFunc("GET /api/v1/users/{id}/push", authenticated(userController.ListPushSubscriptions))
 	mux.HandleFunc("GET /api/v1/stats", monitoringController.GetStats)
-	mux.HandleFunc("GET /api/v1/admin/stats", middleware.RequireAdmin(monitoringController.GetAdminStats))
-	mux.HandleFunc("GET /api/v1/users/me/stats", middleware.Auth(monitoringController.GetUserStats))
+	mux.HandleFunc("GET /api/v1/admin/stats", adminOnly(monitoringController.GetAdminStats))
+	mux.HandleFunc("GET /api/v1/users/me/stats", authenticated(monitoringController.GetUserStats))
 	mux.HandleFunc("GET /api/v1/health", monitoringController.HealthCheck)
 	mux.HandleFunc("GET /healthz", monitoringController.LivenessProbe)
 	mux.HandleFunc("GET /readyz", monitoringController.ReadinessProbe)
@@ -478,6 +503,7 @@ func migrateDB(db *sql.DB) error {
 		"migrations/create_refresh_tokens.sql",
 		"migrations/016_create_breweries_table.sql",
 		"migrations/017_add_brewery_id_to_beers.sql",
+		"migrations/018_account_deletion_retention.sql",
 	)
 
 	for _, file := range sqlFiles {

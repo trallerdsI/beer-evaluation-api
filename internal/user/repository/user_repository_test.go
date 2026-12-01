@@ -87,6 +87,43 @@ func TestInMemoryUserRepository(t *testing.T) {
 	}
 }
 
+func TestInMemoryDeleteCleansAccountTokensAndSubscriptions(t *testing.T) {
+	ctx := context.Background()
+	repo := NewInMemoryUserRepository()
+	user := model.User{ID: "u1", Username: "alice", Email: "alice@example.com", Role: model.RoleUser}
+	if err := repo.Create(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreatePushSubscription(ctx, model.PushSubscription{UserID: "u1", Endpoint: "https://push.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpsertFCMToken(ctx, model.FCMToken{UserID: "u1", Token: "fcm-token"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.CreateRefreshToken(ctx, model.RefreshToken{UserID: "u1", TokenHash: "refresh-hash"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := repo.Delete(ctx, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	subscriptions, err := repo.ListPushSubscriptions(ctx, "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(subscriptions) != 0 {
+		t.Fatalf("subscriptions remain after account deletion: %+v", subscriptions)
+	}
+	if _, err := repo.GetRefreshTokenByHash(ctx, "u1", "refresh-hash"); err == nil {
+		t.Fatal("refresh token remains usable after account deletion")
+	}
+	repo.mutex.RLock()
+	defer repo.mutex.RUnlock()
+	if len(repo.fcmTokens) != 0 || len(repo.refreshTokens) != 0 {
+		t.Fatalf("account tokens remain after deletion: fcm=%d refresh=%d", len(repo.fcmTokens), len(repo.refreshTokens))
+	}
+}
+
 func TestInMemoryPushSubscriptions(t *testing.T) {
 	ctx := context.Background()
 	repo := NewInMemoryUserRepository()

@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"embed"
 	"net/http"
@@ -264,13 +265,42 @@ func TestProtectedRoutesAuthorizationMatrix(t *testing.T) {
 	}
 }
 
+func TestDeletedAccountTokenIsRejectedByAuthenticatedRoutes(t *testing.T) {
+	t.Setenv("RATE_LIMIT_DISABLED", "true")
+	token, err := auth.GenerateToken("deleted-user", "user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	active := true
+	handler := buildRouterWithUserLookup(nil, nil, testLogger(t), func(context.Context, string) (bool, error) {
+		return active, nil
+	})
+	request := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/beers/550e8400-e29b-41d4-a716-446655440000/reports", strings.NewReader(`{"reason":"invalid"}`))
+		req.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		return response
+	}
+
+	if response := request(); response.Code != http.StatusBadRequest {
+		t.Fatalf("active account status = %d, want %d", response.Code, http.StatusBadRequest)
+	}
+	active = false
+	if response := request(); response.Code != http.StatusUnauthorized {
+		t.Fatalf("deleted account status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+}
+
 func TestReportRateLimitIsSharedAcrossRequests(t *testing.T) {
 	t.Setenv("RATE_LIMIT_DISABLED", "false")
 	token, err := auth.GenerateToken("rate-limit-user", "user")
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := BuildRouterWithDBErr(nil, nil, testLogger(t))
+	handler := buildRouterWithUserLookup(nil, nil, testLogger(t), func(context.Context, string) (bool, error) {
+		return true, nil
+	})
 	for i := 1; i <= 6; i++ {
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/beers/beer-1/reports", strings.NewReader(`{"reason":"invalid"}`))
 		req.RemoteAddr = "198.51.100.91:12345"
