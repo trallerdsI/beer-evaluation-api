@@ -99,6 +99,40 @@ func BackgroundTaskDone() {
 	backgroundTasks.Done()
 }
 
+const eventRetention = 90 * 24 * time.Hour
+
+func startEventRetentionPruner(store interface {
+	PruneBefore(context.Context, time.Time) (int64, error)
+}) {
+	RegisterBackgroundTask()
+	go func() {
+		defer BackgroundTaskDone()
+		prune := func() {
+			ctx, cancel := context.WithTimeout(shutdownCtx, 30*time.Second)
+			defer cancel()
+			deleted, err := store.PruneBefore(ctx, time.Now().Add(-eventRetention))
+			if err != nil {
+				appMetrics.EventStoreErrorsTotal.WithLabelValues("postgres", "prune").Inc()
+				slog.WarnContext(ctx, "failed to prune expired beer events", "retention", eventRetention, "err", err)
+				return
+			}
+			appMetrics.EventStorePrunedEventsTotal.Add(float64(deleted))
+		}
+
+		prune()
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				prune()
+			case <-shutdownCtx.Done():
+				return
+			}
+		}
+	}()
+}
+
 func BuildRouter(db *database.RetryableDB, logger *slog.Logger) http.Handler {
 	return BuildRouterWithDBErr(db, nil, logger)
 }
@@ -119,6 +153,10 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 
 	var eventPub events.EventStore
 	if db != nil {
+		pgStore := events.NewPostgresStore(db.DB)
+		eventPub = pgStore
+		startEventRetentionPruner(pgStore)
+
 		redisURL := os.Getenv("REDIS_URL")
 		if redisURL != "" {
 			opt, err := redis.ParseURL(redisURL)
@@ -135,7 +173,6 @@ func BuildRouterWithDBErr(db *database.RetryableDB, dbErr error, logger *slog.Lo
 					redisClient = client
 					redisMu.Unlock()
 					redisStore := events.NewRedisStore(client, "beer-api", 72*time.Hour)
-					pgStore := events.NewPostgresStore(db.DB)
 					eventPub = events.NewCompositeStore(redisStore, pgStore)
 				} else {
 					_ = client.Close()
@@ -478,6 +515,7 @@ func migrateDB(db *sql.DB) error {
 		"migrations/create_refresh_tokens.sql",
 		"migrations/016_create_breweries_table.sql",
 		"migrations/017_add_brewery_id_to_beers.sql",
+		"migrations/019_event_store_retention.sql",
 	)
 
 	for _, file := range sqlFiles {
