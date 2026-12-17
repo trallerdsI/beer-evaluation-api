@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -103,6 +104,9 @@ func (r *InMemoryUserRepository) Delete(ctx context.Context, id string) error {
 	for i, u := range r.users {
 		if u.ID == id {
 			r.users = append(r.users[:i], r.users[i+1:]...)
+			r.subscriptions = slices.DeleteFunc(r.subscriptions, func(item model.PushSubscription) bool { return item.UserID == id })
+			r.fcmTokens = slices.DeleteFunc(r.fcmTokens, func(item model.FCMToken) bool { return item.UserID == id })
+			r.refreshTokens = slices.DeleteFunc(r.refreshTokens, func(item model.RefreshToken) bool { return item.UserID == id })
 			return nil
 		}
 	}

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -104,6 +105,57 @@ func TestAuthValidTokenInjectsContext(t *testing.T) {
 	}
 }
 
+func TestAuthWithUserLookupRequiresActiveAccount(t *testing.T) {
+	tests := []struct {
+		name       string
+		active     bool
+		lookupErr  error
+		wantStatus int
+	}{
+		{name: "active account", active: true, wantStatus: http.StatusOK},
+		{name: "deleted account", wantStatus: http.StatusUnauthorized},
+		{name: "lookup unavailable", lookupErr: errors.New("database unavailable"), wantStatus: http.StatusServiceUnavailable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			token := newValidToken(t, "user-42", model.RoleUser)
+			called := false
+			lookup := UserLookup(func(_ context.Context, userID string) (bool, error) {
+				called = true
+				if userID != "user-42" {
+					t.Fatalf("lookup user ID = %q, want user-42", userID)
+				}
+				return tt.active, tt.lookupErr
+			})
+			rr := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+
+			AuthWithUserLookup(okHandler, lookup)(rr, req)
+
+			if rr.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d (body=%s)", rr.Code, tt.wantStatus, rr.Body.String())
+			}
+			if !called {
+				t.Fatal("account lookup was not called")
+			}
+		})
+	}
+}
+
+func TestAuthWithUserLookupFailsClosedWhenLookupMissing(t *testing.T) {
+	token := newValidToken(t, "user-42", model.RoleUser)
+	rr := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	AuthWithUserLookup(okHandler, nil)(rr, req)
+
+	if rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusServiceUnavailable)
+	}
+}
+
 func TestRequireAdminUnauthenticated(t *testing.T) {
 	rr := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/admin", nil)
@@ -127,6 +179,45 @@ func TestRequireAdminNonAdmin(t *testing.T) {
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d", rr.Code)
 	}
+}
+
+func TestRequireAdminWithUserLookup(t *testing.T) {
+	t.Run("non-admin rejected before lookup", func(t *testing.T) {
+		token := newValidToken(t, "user-42", model.RoleUser)
+		called := false
+		lookup := UserLookup(func(context.Context, string) (bool, error) {
+			called = true
+			return true, nil
+		})
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/admin", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+
+		RequireAdminWithUserLookup(okHandler, lookup)(rr, req)
+
+		if rr.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want %d", rr.Code, http.StatusForbidden)
+		}
+		if called {
+			t.Fatal("non-admin account lookup should not be needed")
+		}
+	})
+
+	t.Run("deleted admin rejected", func(t *testing.T) {
+		token := newValidToken(t, "admin-42", model.RoleAdmin)
+		rr := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/admin", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		lookup := UserLookup(func(context.Context, string) (bool, error) {
+			return false, nil
+		})
+
+		RequireAdminWithUserLookup(okHandler, lookup)(rr, req)
+
+		if rr.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d, want %d", rr.Code, http.StatusUnauthorized)
+		}
+	})
 }
 
 func TestRequireAdminAdmin(t *testing.T) {

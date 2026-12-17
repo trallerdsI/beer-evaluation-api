@@ -428,54 +428,55 @@ func TestPostgresUserRepository_Delete(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 
-	repo := &PostgresUserRepository{db: db}
+	repo := &PostgresUserRepository{db: db, begin: db}
 
-	tests := []struct {
-		name    string
-		id      string
-		setup   func(sqlmock.Sqlmock)
-		wantErr bool
-	}{
-		{
-			name: "success",
-			id:   "u1",
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectExec("DELETE FROM beerUsers").
-					WithArgs("u1").
-					WillReturnResult(sqlmock.NewResult(1, 1))
-			},
-		},
-		{
-			name:    "exec error",
-			id:      "u1",
-			wantErr: true,
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectExec("DELETE FROM beerUsers").
-					WithArgs("u1").
-					WillReturnError(http.ErrHandlerTimeout)
-			},
-		},
-		{
-			name:    "rows affected 0",
-			id:      "999",
-			wantErr: true,
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectExec("DELETE FROM beerUsers").
-					WithArgs("999").
-					WillReturnResult(sqlmock.NewResult(1, 0))
-			},
-		},
-	}
+	t.Run("success cleans related account data atomically", func(t *testing.T) {
+		mock.ExpectBegin()
+		expectAccountDeletionCleanup(mock, "u1")
+		mock.ExpectExec("DELETE FROM beerUsers").
+			WithArgs("u1").
+			WillReturnResult(sqlmock.NewResult(1, 1))
+		mock.ExpectCommit()
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.setup(mock)
-			err := repo.Delete(context.Background(), tt.id)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("Delete() error = %v, wantErr %v", err, tt.wantErr)
-			}
-			require.NoError(t, mock.ExpectationsWereMet())
-		})
+		require.NoError(t, repo.Delete(context.Background(), "u1"))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("cleanup failure rolls back", func(t *testing.T) {
+		mock.ExpectBegin()
+		mock.ExpectExec("UPDATE beers AS b").
+			WithArgs("u1").
+			WillReturnError(http.ErrHandlerTimeout)
+		mock.ExpectRollback()
+
+		require.Error(t, repo.Delete(context.Background(), "u1"))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("missing user rolls back cleanup", func(t *testing.T) {
+		mock.ExpectBegin()
+		expectAccountDeletionCleanup(mock, "missing")
+		mock.ExpectExec("DELETE FROM beerUsers").
+			WithArgs("missing").
+			WillReturnResult(sqlmock.NewResult(1, 0))
+		mock.ExpectRollback()
+
+		require.Error(t, repo.Delete(context.Background(), "missing"))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func expectAccountDeletionCleanup(mock sqlmock.Sqlmock, userID string) {
+	for _, query := range []string{
+		"UPDATE beers AS b",
+		"UPDATE beer_reports SET user_id = NULL",
+		"UPDATE beer_reports SET resolved_by = NULL",
+		"UPDATE beer_deletion_requests SET user_id = NULL",
+		"UPDATE beer_deletion_requests SET reviewed_by = NULL",
+	} {
+		mock.ExpectExec(query).
+			WithArgs(userID).
+			WillReturnResult(sqlmock.NewResult(0, 0))
 	}
 }
 

@@ -38,7 +38,7 @@ const (
 type BeerReport struct {
 	ID          string       `json:"id"`
 	BeerID      string       `json:"beerId"`
-	UserID      string       `json:"userId"`
+	UserID      string       `json:"userId,omitempty"`
 	Reason      ReportReason `json:"reason"`
 	Description string       `json:"description"`
 	Status      ReportStatus `json:"status"`
@@ -50,7 +50,7 @@ type BeerReport struct {
 type BeerDeletionRequest struct {
 	ID         string         `json:"id"`
 	BeerID     string         `json:"beerId"`
-	UserID     string         `json:"userId"`
+	UserID     string         `json:"userId,omitempty"`
 	Reason     DeletionReason `json:"reason"`
 	Details    string         `json:"details"`
 	Status     DeletionStatus `json:"status"`

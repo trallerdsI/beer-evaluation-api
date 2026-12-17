@@ -262,19 +262,100 @@ func (r *PostgresUserRepository) Update(ctx context.Context, id string, user mod
 }
 
 func (r *PostgresUserRepository) Delete(ctx context.Context, id string) error {
-	query := `DELETE FROM beerUsers WHERE id = $1`
+	if r.begin == nil {
+		return fmt.Errorf("user repository cannot begin account deletion transaction")
+	}
+	tx, err := r.begin.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin account deletion: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
 
-	result, err := r.db.ExecContext(ctx, query, id)
+	cleanup := []struct {
+		name  string
+		query string
+	}{
+		{
+			name: "beer ownership and comments",
+			query: `
+				UPDATE beers AS b
+				SET created_by = CASE WHEN b.created_by = $1 THEN '' ELSE b.created_by END,
+					comments = COALESCE((
+						SELECT jsonb_agg(
+							CASE
+								WHEN jsonb_typeof(c.value->'likedBy') = 'array' THEN
+									jsonb_set(
+										jsonb_set(c.value, '{likedBy}', likes.ids, true),
+										'{likes}', to_jsonb(jsonb_array_length(likes.ids)), true)
+								ELSE c.value
+							END
+							ORDER BY c.ordinality
+						)
+						FROM jsonb_array_elements(
+							CASE WHEN jsonb_typeof(b.comments) = 'array' THEN b.comments ELSE '[]'::jsonb END
+						) WITH ORDINALITY AS c(value, ordinality)
+						CROSS JOIN LATERAL (
+							SELECT COALESCE(jsonb_agg(l.value ORDER BY l.ordinality), '[]'::jsonb) AS ids
+							FROM jsonb_array_elements(
+								CASE WHEN jsonb_typeof(c.value->'likedBy') = 'array' THEN c.value->'likedBy' ELSE '[]'::jsonb END
+							) WITH ORDINALITY AS l(value, ordinality)
+							WHERE l.value <> to_jsonb($1::text)
+								AND l.value <> to_jsonb('u:' || $1)
+						) AS likes
+						WHERE c.value->>'createdBy' IS DISTINCT FROM $1
+					), '[]'::jsonb)
+				WHERE b.created_by = $1
+					OR EXISTS (
+						SELECT 1
+						FROM jsonb_array_elements(
+							CASE WHEN jsonb_typeof(b.comments) = 'array' THEN b.comments ELSE '[]'::jsonb END
+						) AS c(value)
+						WHERE c.value->>'createdBy' = $1
+							OR (
+								jsonb_typeof(c.value->'likedBy') = 'array'
+								AND (
+									c.value->'likedBy' @> to_jsonb($1::text)
+									OR c.value->'likedBy' @> to_jsonb('u:' || $1)
+								)
+							)
+					)`,
+		},
+		{
+			name:  "submitted beer reports",
+			query: `UPDATE beer_reports SET user_id = NULL, description = '' WHERE user_id = $1`,
+		},
+		{
+			name:  "reviewed beer reports",
+			query: `UPDATE beer_reports SET resolved_by = NULL WHERE resolved_by = $1`,
+		},
+		{
+			name:  "submitted deletion requests",
+			query: `UPDATE beer_deletion_requests SET user_id = NULL, details = '' WHERE user_id = $1`,
+		},
+		{
+			name:  "reviewed deletion requests",
+			query: `UPDATE beer_deletion_requests SET reviewed_by = NULL WHERE reviewed_by = $1`,
+		},
+	}
+	for _, step := range cleanup {
+		if _, err := tx.ExecContext(ctx, step.query, id); err != nil {
+			return fmt.Errorf("failed to clean account %s: %w", step.name, err)
+		}
+	}
+
+	result, err := tx.ExecContext(ctx, `DELETE FROM beerUsers WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("failed to delete user: %w", err)
 	}
-
 	rows, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("failed to get affected rows: %w", err)
+		return fmt.Errorf("failed to get deleted user count: %w", err)
 	}
 	if rows == 0 {
 		return fmt.Errorf("user not found")
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit account deletion: %w", err)
 	}
 	return nil
 }
