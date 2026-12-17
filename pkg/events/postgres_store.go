@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"time"
 )
 
@@ -41,9 +43,13 @@ func (p *PostgresStore) ListSince(ctx context.Context, beerID string, since time
 	var events []Event
 	for rows.Next() {
 		var ev Event
+		var data []byte
 		var ts time.Time
-		if err := rows.Scan(&ev.ID, &ev.BeerID, &ev.Type, &ev.Data, &ts); err != nil {
+		if err := rows.Scan(&ev.ID, &ev.BeerID, &ev.Type, &data, &ts); err != nil {
 			return nil, err
+		}
+		if err := json.Unmarshal(data, &ev.Data); err != nil {
+			return nil, fmt.Errorf("decode event %s data: %w", ev.ID, err)
 		}
 		ev.Timestamp = ts
 		events = append(events, ev)
@@ -57,20 +63,20 @@ func (p *PostgresStore) ListSince(ctx context.Context, beerID string, since time
 // LatestEvent returns the most recent event from PostgreSQL.
 func (p *PostgresStore) LatestEvent(ctx context.Context, beerID string) (float64, string, error) {
 	var ts time.Time
-	var data []byte
+	var id string
 	err := scanRow(ctx, p.db, `
-		SELECT timestamp, data
+		SELECT timestamp, id
 		FROM beer_events
 		WHERE beer_id = $1
-		ORDER BY timestamp DESC
-		LIMIT 1`, []any{beerID}, &ts, &data)
+		ORDER BY timestamp DESC, id DESC
+		LIMIT 1`, []any{beerID}, &ts, &id)
 	if err != nil {
-		if err == sql.ErrNoRows {
+		if errors.Is(err, sql.ErrNoRows) {
 			return 0, "", nil
 		}
 		return 0, "", err
 	}
-	return float64(ts.UnixNano()), string(data), nil
+	return float64(ts.UnixNano()), id, nil
 }
 
 func (p *PostgresStore) Publish(ctx context.Context, beerID string, ev Event) error {
@@ -81,8 +87,18 @@ func (p *PostgresStore) Publish(ctx context.Context, beerID string, ev Event) er
 	_, err = p.db.ExecContext(ctx, `
 		INSERT INTO beer_events (id, beer_id, type, data, timestamp)
 		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (id) DO NOTHING
 	`, ev.ID, beerID, ev.Type, data, ev.Timestamp)
 	return err
+}
+
+// PruneBefore removes events older than the configured retention cutoff.
+func (p *PostgresStore) PruneBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := p.db.ExecContext(ctx, `DELETE FROM beer_events WHERE timestamp < $1`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func scanRow(ctx context.Context, db interface {

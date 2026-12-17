@@ -48,9 +48,12 @@ nenhum código `openpgp` é importado ou executado.
 - **Redis TTL + Pipeline:** eventos expiram em 72h e operações de cache são
   executadas em pipeline.
 - **Persistência:** cada evento é gravado primeiro no PostgreSQL e depois no
-  cache Redis.
+  cache Redis. Publicações usam o ID do evento como chave de idempotência.
 - **Fallback PostgreSQL:** se a chave Redis expirar, o polling consulta
-  `beer_events` como fonte da verdade.
+  `beer_events` como fonte da verdade. Falhas de PostgreSQL podem fazer o
+  endpoint recair temporariamente no Redis, com métricas e logs da operação.
+- **Retenção:** eventos PostgreSQL são retidos por 90 dias e podados uma vez por dia;
+  Redis mantém até 72h ou 1.000 eventos por cerveja.
 - **ETag sanitizado:** weak ETags usam SHA-256 para evitar injeção de headers.
 
 ### 5. Resiliência

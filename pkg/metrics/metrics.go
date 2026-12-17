@@ -88,6 +88,18 @@ var (
 		Name: "moderation_cache_hits_total",
 		Help: "Total number of moderation cache hits by backend",
 	}, []string{"backend"})
+	EventStoreErrorsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "event_store_errors_total",
+		Help: "Total number of event store errors by backend and operation",
+	}, []string{"backend", "operation"})
+	EventStoreFallbacksTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "event_store_fallbacks_total",
+		Help: "Total number of event reads served from cache after durable store failures",
+	}, []string{"operation"})
+	EventStorePrunedEventsTotal = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "event_store_pruned_events_total",
+		Help: "Total number of expired events removed from PostgreSQL",
+	})
 )
 
 // RegisterSystemCollectors registra coletores nativos do Go runtime e processo.

@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"strconv"
+	"sort"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -50,8 +50,8 @@ type EventStore interface {
 	Store
 }
 
-// SanitizeETag creates a safe Weak ETag from a Redis member string.
-// It hashes the member to avoid HTTP header injection from quotes/newlines.
+// SanitizeETag creates a safe Weak ETag from an event ID.
+// It hashes the ID to avoid HTTP header injection from quotes/newlines.
 func SanitizeETag(member string) string {
 	if member == "" {
 		return `W/"0"`
@@ -100,48 +100,43 @@ func (s *redisStore) Publish(ctx context.Context, beerID string, ev Event) error
 
 func (s *redisStore) ListSince(ctx context.Context, beerID string, since time.Time) ([]Event, error) {
 	key := s.key(beerID)
-	min := "-inf"
-	if !since.IsZero() {
-		min = strconv.FormatInt(since.UnixNano(), 10)
-	}
-	cmd := s.client.ZRangeByScore(ctx, key, &redis.ZRangeBy{
-		Min: min,
-		Max: "+inf",
-	})
+	cmd := s.client.ZRange(ctx, key, 0, -1)
 	if cmd.Err() != nil {
 		return nil, cmd.Err()
 	}
 	events := make([]Event, 0, len(cmd.Val()))
-	for _, raw := range cmd.Val() {
+	for i, raw := range cmd.Val() {
 		var ev Event
 		if err := json.Unmarshal([]byte(raw), &ev); err != nil {
+			return nil, fmt.Errorf("decode Redis event %d for beer %s: %w", i, beerID, err)
+		}
+		if !since.IsZero() && !ev.Timestamp.After(since) {
 			continue
 		}
 		events = append(events, ev)
 	}
+	sortEvents(events)
 	return events, nil
 }
 
-// LatestEvent returns the score and raw member of the most recent event
-// without deserializing the JSON payload. O(1) for ETag calculation.
+// LatestEvent returns the score and ID of the most recent event.
 func (s *redisStore) LatestEvent(ctx context.Context, beerID string) (float64, string, error) {
-	key := s.key(beerID)
-	cmd := s.client.ZRevRangeByScore(ctx, key, &redis.ZRangeBy{
-		Min:    "-inf",
-		Max:    "+inf",
-		Offset: 0,
-		Count:  1,
-	})
-	if cmd.Err() != nil {
-		return 0, "", cmd.Err()
-	}
-	if len(cmd.Val()) == 0 {
-		return 0, "", nil
-	}
-	member := cmd.Val()[0]
-	scores, err := s.client.ZScore(ctx, key, member).Result()
+	events, err := s.ListSince(ctx, beerID, time.Time{})
 	if err != nil {
 		return 0, "", err
 	}
-	return scores, member, nil
+	if len(events) == 0 {
+		return 0, "", nil
+	}
+	latest := events[len(events)-1]
+	return float64(latest.Timestamp.UnixNano()), latest.ID, nil
+}
+
+func sortEvents(events []Event) {
+	sort.Slice(events, func(i, j int) bool {
+		if events[i].Timestamp.Equal(events[j].Timestamp) {
+			return events[i].ID < events[j].ID
+		}
+		return events[i].Timestamp.Before(events[j].Timestamp)
+	})
 }

@@ -86,7 +86,7 @@ A API segue estes RFCs (12 de 12 implementados):
 - **`beerUsers`** — Utilizadores com `role` (`user`/`admin`), `provider` (local/google/apple), `external_sub`
 - **`push_subscriptions`** — Subscrições Web Push por utilizador
 - **`fcm_tokens`** — Tokens Firebase Cloud Messaging por utilizador
-- **`beer_events`** — Eventos de domínio (criado/atualizado/deletado/comentário) para fallback quando o Redis expira
+- **`beer_events`** — Eventos de domínio (criado/atualizado/deletado/comentário) para fallback quando o Redis expira; retenção PostgreSQL de 90 dias
 - **`beer_reports`** — Reports de conteúdo inadequado
 - **`beer_deletion_requests`** — Solicitações de exclusão de cerveja
 
@@ -100,7 +100,7 @@ A API segue estes RFCs (12 de 12 implementados):
 - **SSE sobre WebSocket (RFC 6455):** tempo real via Server-Sent Events (multiplexa sobre HTTP/2). WebSocket só para chat bidirecional privado, fora de escopo.
 - **Rate Limiter:** cleanup lazy de chaves expiradas no map `hits` para evitar OOM em serverless.
 - **Contrato de erro RFC 7807:** `code` estável (snake_case) + `detail` + `instance` (caminho da rota). O Flutter mapeia `code` para `DSLanguageError` / `DSLanguageFeedback`.
-- **Event Store (PostgreSQL + Redis):** Eventos são persistidos primeiro no PostgreSQL, depois publicados no Redis ZSET com TTL de 72h. Se a chave expirar, o endpoint de polling consulta automaticamente o PostgreSQL (fonte da verdade).
+- **Event Store (PostgreSQL + Redis):** Eventos são persistidos no PostgreSQL de forma idempotente e depois publicados no Redis ZSET com TTL de 72h e limite de 1.000 eventos por cerveja. PostgreSQL é a fonte da verdade para polling; Redis é usado apenas como cache/fallback. Eventos duráveis são retidos por 90 dias e podados automaticamente.
 - **Health Checks:** `/healthz` é liveness (sempre 200 se o processo está vivo). `/readyz` é readiness (valida DB + Redis com timeout de 1s).
 - **Connection Pool:** `SetMaxOpenConns(10)`, `SetMaxIdleConns(5)`, `SetConnMaxLifetime(5m)` explicitamente configurados para evitar exaustão do PostgreSQL.
 - **JWT Secret:** Panic no boot se `JWT_SECRET` não estiver definida. Em testes, use `TESTING=true` para bypass.
